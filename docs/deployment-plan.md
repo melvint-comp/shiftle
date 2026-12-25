@@ -141,11 +141,18 @@ It passes AWS's policy checker, and it can't delete the app or hand Amplify any 
 | Requests | 1 million | About 24,000, plus checks for answers | Pauses |
 | Data transfer | 100 GB | About 0.4 GB | Pauses |
 | Database capacity | 100 BCU-hours | About 38 | Backend pauses until the 1st, then you resume it |
-| Build compute | 5 vCPU-hours, 400 GB-hours | Unknown until the first build | Pauses |
+| Build compute | 5 vCPU-hours, 400 GB-hours | Not measured yet, see below | Pauses |
 | Storage | 1 GB a branch, 2 GB an account | Under 1 MB | Backend pauses |
 | CloudWatch logs | 5 GB | Far below 1 GB | $0.67 per GB written, $0.03 per GB stored |
 
 **Assumptions:** 3,000 visits a month at about 145 KB each, and 10 reply-link sessions a day that each keep the database awake for 15 minutes. A BCU is Amplify's unit of database capacity. The smallest size is 0.5, so the allowance covers about 200 waking hours a month.
+
+**Measured so far, on 26 December 2026**
+
+- **Database:** 1.45 of 100 BCU-hours this month, across preview and production, including all testing.
+- **Builds:** 13 deployments, which took under 4 minutes altogether from start to finish. The AWS command line doesn't show how much build compute that used. Only the [usage page](https://console.aws.amazon.com/amplifygen3/plan/usage) does.
+- **Keeping the backend awake:** the [scheduled job](testing-plan.md#3-keep-it-running-while-its-judged) wakes one database for about 5 minutes every other day, which should come to under 1 BCU-hour a month.
+- **Anything else that could cost money:** no Lambda functions, S3 buckets, databases or servers in Mumbai. The log groups were still reported as empty.
 
 **What to know about the free plan**
 
@@ -307,7 +314,8 @@ A rollback restores the site but not the database.
 
 ## Keeping Costs Under Control
 
-- Check the [Amplify usage page](https://console.aws.amazon.com/amplifygen3/plan/usage) once a week during judging.
+- Check the [Amplify usage page](https://console.aws.amazon.com/amplifygen3/plan/usage) once a week during judging. If anything passes half its allowance, stop and find out why.
+- Group changes into one deployment, because every deployment uses build compute.
 - Set a small monthly budget with an email alert in [AWS Budgets](https://console.aws.amazon.com/billing/home#/budgets). [Budget alerts are free](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/).
 - Stay on Amplify's Basic plan and the AWS Free account plan.
 - Follow [the checks for the judging period](testing-plan.md#3-keep-it-running-while-its-judged), so the backend doesn't pause.

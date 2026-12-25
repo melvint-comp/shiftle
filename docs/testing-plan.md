@@ -106,7 +106,7 @@ aws amplifygen3 backend resume --app smallest-ask
 
 **The backup.** A small GitHub job, [keep-backend-awake](../.github/workflows/keep-backend-awake.yml), calls the reply page's own database function every other day, using a link code that doesn't exist. It reads nobody's data and has no access to AWS. It's there in case someone forgets a check. It doesn't replace the check, because it can't tell whether a yes reaches the manager's screen.
 
-It needs two repository variables, `BACKEND_URL` and `PUBLISHABLE_KEY`, under **Settings → Secrets and variables → Actions → Variables** on GitHub. Both are already public in the app. To confirm that the job counts as use, run it by hand from the **Actions** tab, then look at **Last used** about an hour later:
+It needs two repository variables, `BACKEND_URL` and `PUBLISHABLE_KEY`, under **Settings → Secrets and variables → Actions → Variables** on GitHub. Both are already public in the app. **This call does count as use.** On 26 December 2026, preview had been quiet since 03:55. One call at 04:02 moved its last use to 04:05. To check the job itself, run it by hand from the **Actions** tab, then look at **Last used** about an hour later:
 
 ```powershell
 aws amplifygen3 app get --app smallest-ask

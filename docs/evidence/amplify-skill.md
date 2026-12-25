@@ -19,7 +19,7 @@ The skill's metadata file reads `{"version": "v3"}`.
 
 ## Used
 
-These times come from Claude Code's own session record, in UTC on 25 December 2026:
+These times come from Claude Code's own session record. All are in UTC on 25 December 2026, which is 8 hours behind Malaysia:
 
 | Time | What happened |
 |---|---|
@@ -27,13 +27,15 @@ These times come from Claude Code's own session record, in UTC on 25 December 20
 | 11:33 to 11:36 | Read the references on environments, migrations, access rules, the Data API client, routes and deployment |
 | 12:00 to 12:05 | Read the sign-in and deployment references while writing the configuration |
 | 12:38 to 12:48 | Read the permissions, logs and migration references for the deployment plan |
+| 19:48:37 | Claude Code loaded the skill again, before checking the live app's access, roles and usage |
+| 19:48 to 19:52 | Read the references on environments, deployment, the database and prebuilt deployments |
 
 This is what the references changed:
 
 | Reference | What it changed |
 |---|---|
 | `SKILL.md` | Chose Gen 3 over Gen 2 |
-| `backend-environments.md` | The free backend pauses after 7 days without use, so the rota and the search were designed to run without it |
+| `backend-environments.md` | The free backend pauses after 7 days without use, so the rota and the search were designed to run without it. Later, it's also why there's [a job that keeps the backend awake](../testing-plan.md#3-keep-it-running-while-its-judged) (commit `e72a918`) |
 | `backend-auth-grants-rls.md`, `backend-auth-policies.md` | The public can't read the tables. Functions use `security definer` with an empty `search_path`, and private helpers have their own schema |
 | `backend-migrations-create.md` | The migration's file name and format |
 | `backend-page-with-login.md` | How `vite.config.ts` passes the backend's address and public key to the browser |
@@ -59,23 +61,23 @@ DeploymentID 5cebkmis1t created in Environment preview!
   OK Deployment succeeded! (19s)
 ```
 
-The current version going to production, early on 26 December 2026, Malaysia time. This is the CLI's own output, without the console link:
+The current version going to production, on 25 December 2026 at 19:49 UTC. This is the CLI's own output, without the console link:
 
 ```
 Deploying to App "smallest-ask"
 -> Uploading files
-OK Files uploaded in 0.9s
+OK Files uploaded in 1.0s
 
-DeploymentID mcff5sk0rp created in Environment production!
+DeploymentID 7sxt4ckzur created in Environment production!
   Visit:    https://smallest-ask.amplify.app
   -> Queued...
   -> In progress...
-  OK Migrations applied in 6.9s (0 applied, 2 skipped)
-  OK Built in 4.5s
-  OK Deployed in 1.5s
-  OK Deployment succeeded! (14s)
-OK Backend READY on branch production: no new migrations, 2 already applied; /health answers 200 after 4s
-OK https://smallest-ask.amplify.app answers 200 after 4s
+  OK Migrations applied in 8.8s (0 applied, 2 skipped)
+  OK Built in 2.9s
+  OK Deployed in 1.2s
+  OK Deployment succeeded! (15s)
+OK Backend READY on branch production: no new migrations, 2 already applied; /health answers 200 after 1s
+OK https://smallest-ask.amplify.app answers 200 after 1s
 The change reaches all visitors in about 5 to 10 seconds.
 ```
 

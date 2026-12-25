@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { addAsks, confirmRequest, createRequest, linksAvailable, requestStatus, standDownRequest, withdrawAsks } from '../backend/asks';
+import { DAY_NAMES, burdenOf, slotName, slotStart, weekAfter } from '../engine/rules';
+import { askKey, whyNotAlone } from '../engine/solve';
+import type { Ask, RepairResult, Rota } from '../engine/types';
+import { type Case, strandedAsks, underWay } from '../store';
+import { askMessage, firstName, listNames, longSlot, nameOf } from '../words';
+import { Message } from './Message';
+
+interface Props {
+  rota: Rota;
+  now: number;
+  open: Case;
+  result: RepairResult;
+  update: (change: (c: Case) => Case) => void;
+  onEnd: (confirmed: boolean) => void;
+}
+
+const linkFor = (token: string) => `${location.origin}/reply#${token}`;
+const COUNT = ['nobody', 'one person', 'two people', 'three people', 'four people'];
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export function Panel({ rota, now, open, result, update, onEnd }: Props) {
+  const { absence, accepted, out, contacted, links, manage } = open;
+  const pending = result.plans[open.choice]?.asks ?? [];
+  const who = nameOf(rota, absence.personId);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [linkState, setLinkState] = useState<'idle' | 'working' | 'failed'>('idle');
+  const [offline, setOffline] = useState(false);
+  const [resting, setResting] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [news, setNews] = useState('');
+  const declined = useMemo(() => Object.keys(out), [out]);
+  const reasons = useMemo(
+    () => whyNotAlone({ rota, absence, now, accepted, declined }).filter((r) => !out[r.personId]),
+    [rota, absence, now, accepted, declined, out],
+  );
+
+  const toHeading = () => heading.current?.focus({ preventScroll: true });
+  useEffect(toHeading, [absence.personId]);
+
+  // Works out the plan again. Of the equally small ones, it keeps the one that lets down the fewest people already asked.
+  const replan = useCallback((c: Case): Case => (
+    { ...c, choice: 0, prefer: [...new Set([...Object.keys(c.contacted), ...Object.keys(c.links)])] }
+  ), []);
+
+  const sayYes = useCallback((ask: Ask) => {
+    setNews(`${nameOf(rota, ask.personId)} said yes.`);
+    update((c) => (c.accepted.some((a) => a.personId === ask.personId) || c.out[ask.personId]
+      ? c
+      : replan({ ...c, accepted: [...c.accepted, ask] })));
+  }, [replan, rota, update]);
+
+  const leaveOut = useCallback((ask: Ask, why: 'no' | 'skip') => {
+    const name = nameOf(rota, ask.personId);
+    setNews(why === 'no' ? `${name} said no, so the plan has changed.` : `The plan now leaves ${name} out.`);
+    update((c) => replan({
+      ...c, out: { ...c.out, [ask.personId]: why }, accepted: c.accepted.filter((a) => a.personId !== ask.personId),
+    }));
+  }, [replan, rota, update]);
+
+  /** Puts someone back in the running, after a slip or a change of heart. Any old link stops counting. */
+  const reopen = (personId: string) => {
+    const mine = Object.entries(links).filter(([key]) => key.startsWith(`${personId}>`));
+    if (manage && mine.length) withdrawAsks(manage, mine.map(([, l]) => l.ref)).catch(() => setOffline(true));
+    setNews(`${nameOf(rota, personId)} is back in the plan's options.`);
+    update((c) => {
+      const { [personId]: _was, ...rest } = c.out;
+      return replan({
+        ...c, out: rest, accepted: c.accepted.filter((a) => a.personId !== personId),
+        links: Object.fromEntries(Object.entries(c.links).filter(([key]) => !key.startsWith(`${personId}>`))),
+      });
+    });
+    toHeading();
+  };
+
+  const live = [...pending, ...accepted];
+  const stranded = strandedAsks(open, live);
+
+  // Links for asks the plan has moved on from should say so.
+  const liveKeys = new Set(live.map(askKey));
+  const dropped = Object.entries(links).filter(([key]) => !liveKeys.has(key)).map(([, l]) => l.ref).join(',');
+  useEffect(() => {
+    if (manage && dropped) withdrawAsks(manage, dropped.split(',')).catch(() => setOffline(true));
+  }, [manage, dropped]);
+
+  // Collect replies while anyone with a link might still answer, or take back a yes.
+  const watching = Boolean(manage && live.some((a) => links[askKey(a)]));
+  const latest = useRef({ pending, accepted, links });
+  latest.current = { pending, accepted, links };
+  const collect = useCallback(async (): Promise<boolean> => {
+    if (!manage) return false;
+    const status = await requestStatus(manage);
+    setOffline(!status || status.expired);
+    if (!status) return false;
+    const { pending: waiting, accepted: agreed, links: known } = latest.current;
+    const answer = (a: Ask) => status.answers[known[askKey(a)]?.ref ?? ''];
+    const no = [...agreed, ...waiting].find((a) => answer(a) === 'no');
+    const yes = waiting.find((a) => answer(a) === 'yes');
+    if (no) leaveOut(no, 'no');
+    else if (yes) sayYes(yes);
+    return Boolean(no || yes);
+  }, [manage, leaveOut, sayYes]);
+
+  useEffect(() => {
+    if (!watching) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let resting = false;
+    let busyAt = Date.now();
+    // Slow down after a few minutes and stop after half an hour, so a page left open doesn't use up the
+    // free backend allowance. It starts again as soon as somebody comes back to it.
+    const check = async () => {
+      const idle = Date.now() - busyAt;
+      if (idle > 30 * 60_000) {
+        resting = true;
+        setResting(true);
+        return;
+      }
+      if (!document.hidden) {
+        try {
+          if (await collect()) busyAt = Date.now();
+        } catch {
+          if (!stopped) setOffline(true);
+        }
+      }
+      if (!stopped) timer = setTimeout(check, idle < 3 * 60_000 ? 4000 : 30_000);
+    };
+    const wake = () => {
+      if (document.hidden) return;
+      busyAt = Date.now();
+      if (!resting) return;
+      resting = false;
+      setResting(false);
+      check();
+    };
+    const signs = ['visibilitychange', 'pointerdown', 'keydown'];
+    signs.forEach((name) => document.addEventListener(name, wake));
+    window.addEventListener('focus', wake);
+    timer = setTimeout(check, 1500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      setResting(false);
+      signs.forEach((name) => document.removeEventListener(name, wake));
+      window.removeEventListener('focus', wake);
+    };
+  }, [watching, collect]);
+
+  const unlinked = pending.filter((a) => !links[askKey(a)]);
+  const makeLinks = async () => {
+    setLinkState('working');
+    try {
+      const refs = unlinked.map((a) => ({ key: askKey(a), ask: a, ref: crypto.randomUUID().slice(0, 13) }));
+      const asks = refs.map(({ ask, ref }) => ({
+        ref, first_name: firstName(nameOf(rota, ask.personId)), to_label: longSlot(rota, ask.to),
+        ...(ask.from && { from_label: longSlot(rota, ask.from) }),
+      }));
+      // Links last 3 days. If the earlier ones have run out, start afresh.
+      const status = manage ? await requestStatus(manage) : null;
+      const made = manage && status && !status.expired
+        ? { manage_token: manage, links: await addAsks(manage, rota.place, asks) }
+        : await createRequest(rota.place, asks);
+      const tokens = new Map(made.links.map((l) => [l.ref, l.token]));
+      update((c) => ({
+        ...c, manage: made.manage_token,
+        links: { ...c.links, ...Object.fromEntries(refs.map(({ key, ref }) => [key, { ref, token: tokens.get(ref)! }])) },
+      }));
+      setLinkState('idle');
+      setOffline(false);
+    } catch {
+      setLinkState('failed');
+    }
+  };
+
+  const finish = async () => {
+    setEnding(true);
+    if (manage) {
+      try {
+        const refs = accepted.flatMap((a) => links[askKey(a)]?.ref ?? []);
+        if (!(await confirmRequest(manage, refs))) {
+          await collect();
+          setEnding(false);
+          return;
+        }
+      } catch {
+        // The reply service is down. The manager still has everyone's answer, and tells them next.
+      }
+    }
+    onEnd(true);
+  };
+  const cancel = () => {
+    if (manage) standDownRequest(manage).catch(() => {});
+    onEnd(false);
+  };
+
+  const laterDays = rota.weeks[absence.personId]
+    .map((shiftId, day) => (shiftId && slotStart(rota, { day, shiftId }) > now ? { day, shiftId } : null))
+    .filter((s) => s !== null);
+  const started = underWay(open) || declined.length > 0;
+  const done = result.gaps.length === 0;
+  const stuck = !done && result.plans.length === 0;
+  const several = live.length > 1;
+
+  let title: string;
+  if (done) title = accepted.length ? 'Everyone said yes' : 'You don\'t need to ask anyone';
+  else if (stuck) title = 'Nobody on the team can cover this';
+  else title = `Ask ${pending.length === 1 && accepted.length ? 'one more person' : COUNT[pending.length]}`;
+
+  return (
+    <section className="panel" aria-labelledby="plan-title">
+      <p className="who">{who} can't work {listNames(absence.days.map((d) => slotName(rota, { day: d, shiftId: rota.weeks[absence.personId][d]! })))}.</p>
+      <h2 id="plan-title" ref={heading} tabIndex={-1}>{title}</h2>
+      <p className="lead">
+        {done && accepted.length > 0 && `With ${listNames(accepted.map((a) => nameOf(rota, a.personId)))} helping, every shift is covered.`}
+        {done && !accepted.length && 'There are still enough people on without them.'}
+        {stuck && result.complete && "Every way of moving people around would break one of your rules, such as somebody's rest or time off. This one needs cover from outside the team."}
+        {!result.complete && 'This rota is too big to check completely, so there may be a plan it missed.'}
+        {!done && !stuck && result.complete && (pending.length > 1
+          ? `${capital(COUNT[pending.length - 1])} can't fix it${pending.length === 2 ? ' alone' : ''} without breaking a rule or leaving another shift short.`
+          : 'If they say yes, every shift is covered.')}
+      </p>
+      <p className="sr" role="status">{news} {news && title}</p>
+
+      {!started && laterDays.length > 1 && (
+        <fieldset className="days">
+          <legend>Is {who} off for more than one shift?</legend>
+          {laterDays.map(({ day, shiftId }) => {
+            const on = absence.days.includes(day);
+            return (
+              <label key={day}>
+                <input
+                  type="checkbox" checked={on} disabled={on && absence.days.length === 1}
+                  onChange={() => update((c) => ({
+                    ...c, choice: 0, prefer: undefined,
+                    absence: { ...c.absence, days: on ? c.absence.days.filter((d) => d !== day) : [...c.absence.days, day].sort() },
+                  }))}
+                />
+                {slotName(rota, { day, shiftId })}
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+
+      {linksAvailable && unlinked.length > 0 && (
+        <div className="links">
+          <button type="button" className="main" disabled={linkState === 'working'} onClick={makeLinks}>
+            {linkState === 'working' ? 'Adding links' : unlinked.length === 1 ? 'Add a yes or no link' : 'Add yes or no links'}
+          </button>
+          <p className="note">
+            Optional. People tap to answer and it shows up here. This sends a first name, "{rota.place}" and the shift to our server, and nothing else. Links stop working after 3 days.
+          </p>
+          {linkState === 'failed' && <p className="warn" role="alert">Links aren't working right now. Send the messages as they are, and mark each answer here.</p>}
+        </div>
+      )}
+
+      {live.length > 0 && (
+        <ul className="asks">
+          {accepted.map((a, i) => (
+            <li key={askKey(a)} className="ask">
+              <h3><span className="step agreed" aria-hidden="true">{i + 1}</span>{nameOf(rota, a.personId)} <span className="verdict">said yes</span></h3>
+              <p>{describe(rota, a)}</p>
+              <button type="button" className="plain" onClick={() => reopen(a.personId)}>Undo {nameOf(rota, a.personId)}'s yes</button>
+            </li>
+          ))}
+          {pending.map((a, i) => {
+            const key = askKey(a);
+            const person = rota.people.find((p) => p.id === a.personId)!;
+            const week = rota.weeks[person.id];
+            const link = links[key];
+            const asked = Boolean(contacted[key] || link);
+            return (
+              <li key={key} className="ask">
+                <h3><span className="step" aria-hidden="true">{accepted.length + i + 1}</span>{person.name}</h3>
+                <p>{describe(rota, a)}</p>
+                <p className="cost">
+                  {capital(listNames(burdenOf(rota, person, week, a, now).map((i) => i.why)))}. That makes {weekAfter(rota, person, week, a)}.
+                </p>
+                <Message
+                  to={person.name} text={askMessage(rota, a, several, link && linkFor(link.token))}
+                  onUsed={() => update((c) => ({ ...c, contacted: { ...c.contacted, [key]: a } }))}
+                />
+                {link && (
+                  <p className="note">
+                    {offline ? "Can't check for replies right now, so mark the answer here." : resting ? 'Paused checking for replies. Tap anywhere to check again.' : `Waiting for ${person.name}. You can also mark the answer here.`}{' '}
+                    <a href={linkFor(link.token)} target="_blank" rel="noreferrer">See what {person.name} sees</a>
+                  </p>
+                )}
+                <div className="row answers">
+                  <button type="button" className="good" onClick={() => { sayYes(a); toHeading(); }}>{person.name} said yes</button>
+                  <button type="button" className="quiet" onClick={() => { leaveOut(a, 'no'); toHeading(); }}>{person.name} said no</button>
+                </div>
+                <button type="button" className="plain" onClick={() => { leaveOut(a, 'skip'); toHeading(); }}>
+                  {asked ? `No answer from ${person.name}, try someone else` : `Don't ask ${person.name} this time`}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {stranded.length > 0 && !done && (
+        <p className="warn">The plan has changed. You won't need {listNames([...new Set(stranded.map((a) => nameOf(rota, a.personId)))])} after all. There'll be a message to send them when this is settled.</p>
+      )}
+
+      {done && (
+        <button type="button" className="main" disabled={ending} onClick={finish}>
+          {ending ? 'Updating the rota' : 'Update the rota'}
+        </button>
+      )}
+      {stuck && <button type="button" className="quiet" disabled={ending} onClick={finish}>Mark {who} away and leave the gap</button>}
+
+      {declined.length > 0 && (
+        <ul className="out">
+          {declined.map((id) => (
+            <li key={id}>
+              {out[id] === 'no' ? `${nameOf(rota, id)} said no.` : `Not asking ${nameOf(rota, id)}.`}{' '}
+              <button type="button" className="plain" onClick={() => reopen(id)}>Undo<span className="sr"> for {nameOf(rota, id)}</span></button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {result.plans.length > 1 && !done && !pending.some((a) => links[askKey(a)]) && (
+        <div className="others">
+          <h3>Or, just as few</h3>
+          <ul>
+            {result.plans.map((p, i) => i !== open.choice && (
+              <li key={p.asks.map(askKey).join()}>
+                <button type="button" className="plain" onClick={() => { update((c) => ({ ...c, choice: i })); toHeading(); }}>
+                  Ask {listNames(p.asks.map((a) => nameOf(rota, a.personId)))}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!done && reasons.length > 0 && (
+        <details className="why" open={stuck || undefined}>
+          <summary>{pending.length === 1 ? 'Why not someone else?' : "Why can't one person cover it?"}</summary>
+          <dl>
+            {reasons.map((r) => (
+              <div key={r.personId}>
+                <dt>{nameOf(rota, r.personId)}</dt>
+                <dd>{capital(r.reasons.join('; '))}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+      <button type="button" className="plain" onClick={cancel}>{who} can work after all</button>
+    </section>
+  );
+}
+
+function describe(rota: Rota, ask: Ask): string {
+  if (!ask.from) return `Work ${slotName(rota, ask.to)}.`;
+  if (ask.from.day === ask.to.day) return `Move from ${slotName(rota, ask.from)} to the ${slotName(rota, ask.to).slice(DAY_NAMES[ask.to.day].length + 1)}.`;
+  return `Swap ${slotName(rota, ask.from)} for ${slotName(rota, ask.to)}.`;
+}

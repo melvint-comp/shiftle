@@ -1,0 +1,307 @@
+/* A staffroom wall planner: a pale wall, solid coloured strips for shifts, and one red pen. The other design is in office.css. */
+:root, [data-look='planner'] {
+  --wall: #dde7ec;
+  --board: #fdfefe;
+  --ink: #17293d;
+  --faded: #4b5f71;
+  --line: #c9d5dc;
+  --edge: #8396a4;
+  --pen: #c02348;
+  --agreed: #0d6a4d;
+  --early: #f8d06b;
+  --late: #92cde2;
+  --night: #3b4a86;
+  --early-past: #fdf0c9;
+  --late-past: #d9ecf4;
+  --night-past: #d3d8ea;
+  --head: #17293d;
+  --title: #17293d;
+  --on-wall: #17293d;
+  --on-wall-faded: #4b5f71;
+  --bubble: #e8f0f4;
+  --hover: #edf3f6;
+}
+:root {
+  font-family: 'Figtree Variable', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--wall);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p, dl, dd, ol, ul, fieldset, legend, blockquote { margin: 0; padding: 0; }
+h1, h2, h3, .brand, .step { font-family: 'Mona Sans Variable', system-ui, sans-serif; font-stretch: 116%; }
+h1, h2, h3 { font-weight: 800; line-height: 1.15; text-wrap: balance; }
+fieldset { border: 0; min-width: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Page frame */
+.top, main, footer { max-width: 1320px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 40px); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; padding-block: 16px 8px; }
+.brand { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 800; font-size: 1.125rem; letter-spacing: -0.01em; color: inherit; text-decoration: none; }
+.top nav { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.intro { display: grid; gap: 20px 56px; align-items: center; padding-block: 16px 28px; }
+@media (min-width: 1081px) { .intro.hero { grid-template-columns: minmax(0, 1fr) 460px; } }
+h1 { font-size: clamp(1.65rem, 1rem + 2.6vw, 2.9rem); font-weight: 850; line-height: 1.05; letter-spacing: -0.022em; max-width: 21ch; }
+.intro p { margin-top: 12px; font-size: 1.0625rem; max-width: 62ch; }
+.intro.small { padding-block: 12px 20px; row-gap: 0; }
+.intro.small h1 { font-size: 1.875rem; }
+.intro.small p { margin-top: 4px; }
+
+/* When each shift runs, drawn as a day going past */
+.hours { display: none; }
+@media (min-width: 1081px) { .hours { display: grid; gap: 5px; } }
+.hour { display: flex; align-items: center; gap: 10px; min-width: max-content; padding: 6px 12px; border-radius: 6px; font-size: 0.9375rem; line-height: 1.25; }
+.hour svg { flex: none; }
+.hour b { font-weight: 800; }
+
+.desk { display: grid; gap: 28px; align-items: start; }
+.desk > * { min-width: 0; }
+@media (min-width: 1081px) {
+  .desk.with-panel { grid-template-columns: minmax(0, 1fr) 396px; }
+  /* Keep the rota in sight while working down the plan, when it fits. */
+  @media (min-height: 720px) { .desk.with-panel > :first-child { position: sticky; top: 14px; } }
+}
+.caption, .key { color: var(--on-wall-faded); }
+.note, .cost { color: var(--faded); }
+.caption, .key, .note, .cost { font-size: 0.9375rem; }
+.caption { margin-bottom: 8px; }
+.key { margin-top: 10px; }
+
+/* Buttons */
+.main, .good, .quiet { min-height: 44px; padding: 8px 18px; border-radius: 7px; border: 2px solid var(--edge); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--board); }
+.main { background: var(--ink); border-color: var(--ink); color: #fff; }
+.good { background: var(--agreed); border-color: var(--agreed); color: #fff; }
+.main:hover:not(:disabled) { background: #28415c; border-color: #28415c; }
+.good:hover:not(:disabled) { background: #0a5540; border-color: #0a5540; }
+.quiet:hover:not(:disabled) { border-color: var(--ink); }
+.top .quiet { background: none; border-color: var(--ink); }
+.top .quiet:hover { background: var(--board); }
+.main:disabled, .good:disabled, .quiet:disabled { opacity: 0.55; cursor: default; }
+.plain { background: none; border: 0; padding: 6px 0; text-align: left; justify-self: start; text-decoration: underline; text-underline-offset: 3px; }
+.plain:hover { text-decoration-thickness: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The board */
+.board { overflow-x: auto; background: var(--board); border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 18px 30px -24px rgb(23 41 61 / 0.45); }
+.board-inner { position: relative; min-width: 620px; }
+.board table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.board thead th { background: var(--head); color: #fff; font-weight: 700; text-align: left; padding: 11px 4px 10px 8px; }
+.board thead th:first-child { width: 112px; }
+.board thead .today { box-shadow: inset 0 -4px var(--early); }
+.board abbr { text-decoration: none; }
+.date { font-weight: 400; color: #c8d5e0; font-size: 0.875rem; white-space: nowrap; }
+.board tbody tr + tr { border-top: 1px solid var(--line); }
+.board tbody th { text-align: left; font-weight: 500; padding: 0 8px 0 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board th:first-child { position: sticky; left: 0; z-index: 3; }
+.board tbody th:first-child { background: var(--board); }
+.board td { padding: 3px; }
+.board td:last-child { padding-right: 7px; }
+/* Follow a name across the week. */
+.board tbody tr:hover > *, .board tbody tr:hover > th:first-child { background: var(--hover); }
+.board .involved th { font-weight: 800; }
+.skill { display: inline-block; width: 8px; height: 8px; margin-left: 7px; background: var(--agreed); transform: rotate(45deg); vertical-align: 1px; }
+.key .skill { margin: 0 7px 0 2px; }
+
+.strip { display: flex; align-items: center; width: 100%; min-height: 35px; padding: 0 9px; border: 2px solid transparent; border-radius: 5px; font-size: 0.9375rem; font-weight: 700; text-align: left; }
+.tone-0 { background-color: var(--early); }
+.tone-1 { background-color: var(--late); }
+.tone-2 { background-color: var(--night); color: #f6f7ff; }
+.tone-3 { background-color: #c9b9ea; }
+.tone-4 { background-color: #b7d9a3; }
+button.strip:hover:not(:disabled) { border-color: var(--pen); }
+/* Shifts already worked are paler. While there's a plan, so are the people it doesn't involve. */
+button.strip:disabled { cursor: default; }
+button.strip:disabled, .planning tr:not(.involved) .strip { font-weight: 400; color: var(--ink); }
+.tone-0:disabled, .planning tr:not(.involved) .tone-0 { background-color: var(--early-past); }
+.tone-1:disabled, .planning tr:not(.involved) .tone-1 { background-color: var(--late-past); }
+.tone-2:disabled, .planning tr:not(.involved) .tone-2 { background-color: var(--night-past); }
+.tone-3:disabled, .planning tr:not(.involved) .tone-3 { background-color: #e8e1f6; }
+.tone-4:disabled, .planning tr:not(.involved) .tone-4 { background-color: #e2f0d9; }
+.strip.free, .planning tr:not(.involved) .strip.free { background: none; color: var(--faded); font-weight: 400; }
+select.strip { padding: 0 2px 0 6px; border: 1px solid var(--line); }
+select.strip option { background: #fff; color: var(--ink); }
+.gone { color: var(--pen); border-color: var(--pen); background: repeating-linear-gradient(-45deg, #fff 0 6px, #fbe6eb 6px 12px); }
+.leaving { color: var(--faded); border: 2px dashed var(--edge); }
+.joining { border-color: var(--pen); }
+
+.chain { position: absolute; inset: 0 auto auto 0; pointer-events: none; z-index: 2; }
+.chain path { fill: none; stroke: var(--pen); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; }
+.chain circle { fill: var(--pen); stroke: var(--board); stroke-width: 2; }
+.chain .agreed { fill: var(--agreed); }
+.chain text { fill: #fff; font-size: 13px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
+
+/* The plan */
+.side { scroll-margin-top: 12px; }
+/* On a phone, offer the example before the long rota, not underneath it. */
+@media (max-width: 1080px) { .side.first { order: -1; } }
+.panel { background: var(--board); border-top: 6px solid var(--pen); border-radius: 0 0 10px 10px; padding: 20px 22px; display: grid; gap: 16px; box-shadow: 0 18px 30px -24px rgb(23 41 61 / 0.45); }
+.panel.settled { border-top-color: var(--agreed); }
+.panel h2 { font-size: 1.625rem; letter-spacing: -0.015em; outline: none; }
+.panel .who { margin-bottom: -12px; }
+.panel h2 + .lead { margin-top: -6px; }
+.asks { list-style: none; display: grid; }
+.ask { padding-block: 18px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.asks:last-of-type .ask:last-child { padding-bottom: 4px; }
+.ask h3 { font-size: 1.25rem; display: flex; align-items: center; gap: 0.3em; }
+.ask h3 + p { margin-top: -6px; font-weight: 600; }
+.cost { margin-top: -6px; }
+/* The same number is on the red line, so a name here is easy to find on the rota. */
+.step { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 4px; border-radius: 50%; background: var(--pen); color: #fff; font-size: 0.9375rem; line-height: 1; }
+.step.agreed { background: var(--agreed); }
+.verdict { color: var(--agreed); }
+blockquote { background: var(--bubble); border-radius: 14px 14px 14px 3px; padding: 11px 15px; white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+.answers > * { flex: 1 1 0; white-space: nowrap; padding-inline: 8px; }
+.links { display: grid; gap: 8px; }
+.days { display: flex; flex-wrap: wrap; gap: 2px 20px; }
+.days legend { font-weight: 700; margin-bottom: 2px; }
+.days label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+input[type='checkbox'] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.others h3 { font-size: 1rem; }
+.others ul { list-style: none; }
+.message { display: grid; gap: 8px; }
+.row .note { align-self: center; }
+.row .note:empty { display: none; }
+.out { list-style: none; }
+.out button { margin-left: 6px; }
+.why summary { font-weight: 700; cursor: pointer; padding-block: 6px; }
+.why dl > div { display: grid; grid-template-columns: 80px 1fr; gap: 10px; padding-block: 6px; border-top: 1px solid var(--line); font-size: 0.9375rem; }
+.why dt { font-weight: 700; overflow-wrap: anywhere; }
+
+.warn { background: #fdf1cd; border-left: 4px solid #a56a08; padding: 10px 14px; margin-top: 8px; }
+.warn ul { padding-left: 20px; }
+.panel .warn { margin-top: 0; }
+.ok { color: var(--agreed); font-weight: 700; }
+.ok button { margin-left: 6px; }
+
+/* Setup: what each part is for on the left, the controls on the right */
+.setup { background: var(--board); border-radius: 10px; margin-top: 28px; padding: 26px clamp(16px, 2.5vw, 32px); box-shadow: 0 18px 30px -24px rgb(23 41 61 / 0.45); }
+.setup h2 { font-size: 1.75rem; margin-bottom: 4px; }
+.setup h3 { font-size: 1.1875rem; }
+.setup h2 + p, .about { color: var(--faded); }
+.about { display: block; margin-top: 4px; font-size: 0.9375rem; max-width: 75ch; }
+.block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 40px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+.block > * { min-width: 0; }
+.block > .quiet, .controls > * { justify-self: start; }
+.controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 960px) { .block:not(.wide) { grid-template-columns: 272px minmax(0, 1fr); } }
+textarea, .setup input:not([type='checkbox'], [type='radio']) { border: 1px solid #6f8596; border-radius: 6px; padding: 8px 10px; background: #fff; min-height: 44px; }
+textarea { display: block; width: 100%; tab-size: 8; }
+textarea::placeholder { color: var(--faded); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 20px; width: 100%; align-items: end; }
+.fields label { display: grid; gap: 4px; }
+.fields input { width: 100%; }
+/* Positioned, so the hidden labels inside are clipped with the table instead of widening the page. */
+.scroll { position: relative; overflow-x: auto; width: 100%; }
+.form { border-collapse: collapse; }
+.form th { text-align: left; padding: 0 16px 6px 0; font-size: 0.9375rem; font-weight: 700; vertical-align: bottom; }
+.form td { padding: 4px 16px 4px 0; }
+.wide .form { width: 100%; }
+.wide .form tbody tr { border-top: 1px solid var(--line); }
+.wide .form td { padding-block: 6px; }
+.form input[type='number'] { width: 84px; }
+/* On a phone, short name boxes leave room to see what can be ticked. */
+@media (max-width: 600px) { .form td:first-child input { width: 96px; } .form th, .form td { padding-right: 12px; } }
+.off { white-space: nowrap; }
+.off button { min-width: 34px; min-height: 34px; margin-right: 3px; padding: 0 4px; border: 1px solid #6f8596; border-radius: 5px; background: #fff; }
+.off button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.finish { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+
+footer { padding-block: 40px 32px; color: var(--on-wall-faded); font-size: 0.9375rem; display: grid; gap: 10px 56px; }
+@media (min-width: 900px) { footer { grid-template-columns: 1fr 1fr; } }
+footer p { max-width: 75ch; }
+
+/* Settings */
+.gear { gap: 8px; }
+@media (max-width: 600px) { .gear { padding-inline: 10px; } .gear span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.settings { margin-top: 0; }
+.settings .block:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.settings h1, .intro h1 { outline: none; }
+.setup.settings h2 { font-size: 1.1875rem; margin: 0; }
+.tick-row { align-self: start; display: flex; align-items: center; gap: 10px; min-height: 44px; justify-self: start; }
+.tones { display: flex; flex-wrap: wrap; gap: 0 28px; }
+input[type='radio'] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.look { display: grid; align-content: start; gap: 2px; padding: 10px 10px 14px; text-align: left; background: none; border: 2px solid var(--line); border-radius: 10px; }
+.look:hover { border-color: var(--edge); }
+.look[aria-pressed='true'] { border-color: var(--ink); }
+.look-name { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 4px 0; font-weight: 700; font-size: 1.0625rem; }
+.look-on { color: var(--agreed); font-size: 0.9375rem; }
+.look-about { padding-inline: 4px; color: var(--faded); font-size: 0.9375rem; }
+.sample { display: grid; gap: 12px; padding: 16px; border-radius: 6px; background: var(--wall); }
+.sample-title { width: 62%; height: 11px; border-radius: 2px; background: var(--title); }
+.sample-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 8px; border-top: 9px solid var(--head); border-radius: 4px; background: var(--board); }
+.sample-board > * { height: 14px; border-radius: 2px; }
+.sample-e { background: var(--early); }
+.sample-l { background: var(--late); }
+.sample-n { background: var(--night); }
+
+/* Bigger targets for thumbs */
+@media (pointer: coarse) {
+  .strip, .plain, .off button { min-height: 44px; }
+  .off button { min-width: 44px; }
+  .days label { min-height: 44px; }
+}
+
+/* The reply page, opened from a text message */
+.reply { max-width: 480px; min-height: 100vh; padding: clamp(28px, 11vh, 112px) 20px; display: grid; align-content: start; gap: 18px; font-size: 1.125rem; }
+.reply h1 { font-size: 2rem; outline: none; }
+.tick circle { fill: var(--agreed); }
+.tick path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.reply .who { margin-bottom: -12px; }
+.change { background: var(--board); border-top: 6px solid var(--pen); border-radius: 0 0 10px 10px; padding: 6px 20px; box-shadow: 0 18px 30px -24px rgb(23 41 61 / 0.45); }
+.change > div { padding-block: 12px; }
+.change > div + div { border-top: 1px solid var(--line); }
+.change dt { color: var(--faded); font-size: 0.9375rem; }
+.change dd { font-weight: 700; }
+.reply .row > * { flex: 1 1 140px; min-height: 56px; }
+
+/*
+ * Movement. Each one shows something that happened, nothing loops, and nothing has to finish
+ * before you can carry on. People who ask their device for less motion get none of it.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* The week goes up on the board a day at a time, and the shift times run through the day. */
+  .board .strip, .hour { animation: stick 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+  .board td:nth-child(3) .strip { animation-delay: 45ms; }
+  .board td:nth-child(4) .strip { animation-delay: 90ms; }
+  .board td:nth-child(5) .strip { animation-delay: 135ms; }
+  .board td:nth-child(6) .strip { animation-delay: 180ms; }
+  .board td:nth-child(7) .strip { animation-delay: 225ms; }
+  .board td:nth-child(8) .strip { animation-delay: 270ms; }
+
+  /* The red pen joins the shifts in order, and each number lands as the line reaches it. */
+  .chain path { animation: draw 0.26s ease-out both; }
+  .chain g { transform-box: fill-box; transform-origin: center; animation: land 0.24s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+  .step.agreed { animation: land 0.24s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+
+  /* The plan arrives, and its bar turns green from left to right once everything is settled. */
+  .panel { animation: rise 0.24s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+  .panel.settled { position: relative; border-top-color: transparent; background-clip: padding-box; }
+  .panel.settled::before { content: ''; position: absolute; inset: -6px 0 auto; height: 6px; background: var(--agreed); transform-origin: left; animation: sweep 0.45s ease-out both; }
+
+  /* A confirmed shift gets a tick on the reply page. */
+  .tick circle { transform-box: fill-box; transform-origin: center; animation: land 0.28s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+  .tick path { animation: draw 0.25s 0.18s ease-out both; }
+
+  .main, .good, .quiet { transition: background-color 0.12s, border-color 0.12s, transform 0.12s; }
+  /* Not the background: the label would be hard to read until it caught up. */
+  button.strip { transition: border-color 0.12s; }
+  .main:active:not(:disabled), .good:active:not(:disabled), .quiet:active:not(:disabled) { transform: translateY(2px); }
+  .board tbody tr > * { transition: background-color 0.12s; }
+}
+@keyframes stick { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes land { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes rise { from { transform: translateY(12px); } to { transform: none; } }
+@keyframes sweep { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Movement turned off in Settings */
+[data-still] *, [data-still] *::before { animation: none !important; transition: none !important; }

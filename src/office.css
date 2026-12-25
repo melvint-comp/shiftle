@@ -1,0 +1,159 @@
+/*
+ * Office formal: black, white and grey, square corners and thin rules.
+ * Only two colours, and each has one meaning: blue is something to do or a yes, red is the gap to fill.
+ * Shifts run from white in the morning to black at night.
+ */
+[data-look='office'] {
+  --wall: #ffffff;
+  --board: #ffffff;
+  --bar: #ffffff;
+  --head: #f3f4f6;
+  --title: #1f1f1f;
+  --ink: #1f1f1f;
+  --faded: #595e64;
+  --on-wall: #1f1f1f;
+  --on-wall-faded: #595e64;
+  --line: #d5d8dc;
+  --edge: #80868b;
+  --bubble: #f8f9fa;
+  --hover: #f3f4f6;
+  --action: #1a62c6;
+  --action-dark: #134a98;
+  --on-action: #ffffff;
+  --agreed: #1a62c6;
+  --on-agreed: #ffffff;
+  --pen: #c5221f;
+  --on-pen: #ffffff;
+  --gap: #fdf3f2;
+  --early: #ffffff;
+  --late: #d3d6da;
+  --night: #26282b;
+  --night-edge: #26282b;
+  --on-night: #ffffff;
+  --early-past: transparent;
+  --late-past: transparent;
+  --night-past: transparent;
+}
+[data-look='office'][data-tone='dark'] {
+  --wall: #1f1f1f;
+  --board: #1f1f1f;
+  --bar: #181818;
+  --head: #181818;
+  --title: #e8e8e8;
+  --ink: #e8e8e8;
+  --faded: #a9adb2;
+  --on-wall: #e8e8e8;
+  --on-wall-faded: #a9adb2;
+  --line: #3a3a3a;
+  --edge: #7d8186;
+  --bubble: #181818;
+  --hover: #2a2a2a;
+  --action: #0b69c0;
+  --action-dark: #0a7ada;
+  --agreed: #6cb2f7;
+  --on-agreed: #10202f;
+  --pen: #ff7d75;
+  --on-pen: #2b0d0b;
+  --gap: #3a2222;
+  --early: #dcdee0;
+  --late: #63676c;
+  --night: #000000;
+  --night-edge: #7d8186;
+}
+:root[data-look='office'] { font-family: 'IBM Plex Sans Variable', 'Segoe UI', Arial, sans-serif; color-scheme: light; }
+:root[data-look='office'][data-tone='dark'] { color-scheme: dark; }
+
+[data-look='office'] :is(h1, h2, h3, .brand, .step) { font-family: inherit; font-stretch: normal; font-weight: 600; letter-spacing: 0; }
+:root[data-look='office'] h1 { font-size: clamp(1.5rem, 1.15rem + 1.3vw, 2.125rem); font-weight: 600; line-height: 1.2; letter-spacing: -0.012em; max-width: 30ch; }
+[data-look='office'] :focus-visible { outline: 2px solid var(--agreed); outline-offset: 2px; }
+[data-look='office'] .intro p { color: var(--on-wall-faded); font-size: 1rem; }
+
+/* A plain bar across the top and bottom */
+[data-look='office'] :is(.top, footer) { max-width: none; padding-inline: max(clamp(16px, 3vw, 40px), calc((100% - 1240px) / 2)); }
+[data-look='office'] .top { padding-block: 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
+[data-look='office'] .intro { padding-block: 28px 24px; }
+[data-look='office'] .brand { font-size: 1.0625rem; }
+[data-look='office'] .brand img { filter: grayscale(1) contrast(1.25); border-radius: 0; }
+[data-look='office'][data-tone='dark'] .brand img { filter: grayscale(1) invert(1); }
+[data-look='office'] footer { margin-top: 48px; padding-block: 20px 28px; border-top: 1px solid var(--line); font-size: 0.875rem; }
+
+/* Buttons */
+[data-look='office'] :is(.main, .good, .quiet) { min-height: 40px; border-width: 1px; border-radius: 2px; font-weight: 500; }
+[data-look='office'] :is(.quiet, .top .quiet) { background: transparent; border-color: var(--edge); }
+[data-look='office'] :is(.quiet, .top .quiet):hover:not(:disabled) { background: var(--hover); border-color: var(--ink); }
+[data-look='office'] .main { background: var(--action); border-color: var(--action); color: var(--on-action); }
+[data-look='office'] .main:hover:not(:disabled) { background: var(--action-dark); border-color: var(--action-dark); }
+[data-look='office'] .good { background: var(--ink); border-color: var(--ink); color: var(--board); }
+[data-look='office'] .good:hover:not(:disabled) { background: var(--faded); border-color: var(--faded); }
+[data-look='office'] .plain { color: var(--agreed); }
+
+/* Shift times */
+[data-look='office'] .hours { gap: 0; }
+[data-look='office'] .hour { border: 1px solid var(--edge); border-radius: 0; margin-top: -1px; }
+[data-look='office'] :is(.strip, .hour).tone-0 { color: #1f1f1f; }
+[data-look='office'] :is(.strip, .hour).tone-1 { color: #1f1f1f; }
+[data-look='office'][data-tone='dark'] :is(.strip, .hour).tone-1 { color: #fff; }
+[data-look='office'] :is(.strip, .hour).tone-3 { background-color: #9aa0a6; color: #1f1f1f; }
+[data-look='office'] :is(.strip, .hour).tone-4 { background-color: #eceef0; color: #1f1f1f; }
+[data-look='office'] :is(.strip, .hour).tone-2 { color: var(--on-night); }
+
+/* The rota is a grid, like a spreadsheet. Colour fills the cell only for shifts still to come. */
+[data-look='office'] .board { border-radius: 0; box-shadow: none; }
+[data-look='office'] .board thead th { background: var(--head); color: var(--ink); font-weight: 600; padding-block: 10px 9px; border-bottom: 1px solid var(--edge); }
+[data-look='office'] .board thead .today { box-shadow: inset 0 -3px var(--agreed); }
+[data-look='office'] .board .date { color: var(--faded); }
+[data-look='office'] .board tbody th { font-weight: 400; }
+[data-look='office'] .board .involved th { font-weight: 600; }
+[data-look='office'] .board th:first-child { box-shadow: inset -1px 0 var(--edge); }
+[data-look='office'] .board td, [data-look='office'] .board td:last-child { padding: 0; border-left: 1px solid var(--line); }
+[data-look='office'] .strip { min-height: 38px; padding-inline: 10px; border: 0; border-radius: 0; font-weight: 500; }
+[data-look='office'] .strip:focus-visible { outline-offset: -4px; }
+[data-look='office'] .strip.tone-2:focus-visible { outline-color: #8cc4ff; }
+[data-look='office'] button.strip.tone-0:not(:disabled) { box-shadow: inset 0 0 0 1px var(--edge); }
+[data-look='office'] button.strip.tone-2:not(:disabled) { box-shadow: inset 0 0 0 1px var(--night-edge); }
+[data-look='office'] button.strip:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--agreed); }
+[data-look='office'] :is(button.strip:disabled, .planning tr:not(.involved) .strip) { color: var(--faded); font-weight: 400; background: transparent; box-shadow: none; }
+[data-look='office'] .strip.free { color: var(--faded); font-weight: 400; }
+[data-look='office'] select.strip { border: 0; }
+[data-look='office'] select.strip option { background: var(--board); color: var(--ink); }
+[data-look='office'] .gone { color: var(--pen); background: var(--gap); box-shadow: inset 0 0 0 2px var(--pen); }
+[data-look='office'] .leaving { outline: 1px dashed var(--edge); outline-offset: -4px; }
+[data-look='office'] .joining { font-weight: 600; box-shadow: inset 0 0 0 2px var(--pen); }
+[data-look='office'] .skill { width: 6px; height: 6px; background: var(--ink); transform: none; border-radius: 0; }
+[data-look='office'] .chain path { stroke-width: 2; }
+[data-look='office'] .chain circle { stroke: var(--board); }
+[data-look='office'] .chain text { fill: var(--on-pen); font-weight: 600; }
+[data-look='office'] .chain .agreed + text { fill: var(--on-agreed); }
+
+/* The plan */
+[data-look='office'] :is(.panel, .panel.settled, .setup, .change) { background: var(--board); border: 1px solid var(--edge); border-radius: 0; box-shadow: none; }
+[data-look='office'] .panel.settled::before { display: none; }
+[data-look='office'] .panel h2 { font-size: 1.375rem; }
+[data-look='office'] .ask h3 { font-size: 1.0625rem; }
+[data-look='office'] .ask h3 + p { font-weight: 500; }
+[data-look='office'] .step { width: 24px; height: 24px; color: var(--on-pen); font-size: 0.875rem; }
+[data-look='office'] .step.agreed { color: var(--on-agreed); }
+[data-look='office'] blockquote { border: 1px solid var(--line); border-radius: 0; font-size: 0.9375rem; }
+[data-look='office'] .warn { background: var(--bubble); border: 1px solid var(--line); border-left: 3px solid var(--pen); }
+[data-look='office'] input[type='checkbox'], [data-look='office'] input[type='radio'] { accent-color: var(--action); }
+
+/* Setup and settings */
+[data-look='office'] .setup h2 { font-size: 1.375rem; }
+[data-look='office'] :is(.setup h3, .setup.settings h2) { font-size: 1.0625rem; }
+[data-look='office'] .setup :is(input:not([type='checkbox'], [type='radio']), textarea), [data-look='office'] .off button { background: var(--board); border-color: var(--edge); border-radius: 0; }
+[data-look='office'] .off button { margin-right: -1px; }
+[data-look='office'] .off button[aria-pressed='true'] { background: var(--ink); color: var(--board); }
+[data-look='office'] .look { border-width: 1px; border-radius: 0; }
+[data-look='office'] .look[aria-pressed='true'] { border-color: var(--agreed); box-shadow: inset 0 0 0 1px var(--agreed); }
+
+/* The reply page */
+[data-look='office'] .reply h1 { font-size: 1.625rem; }
+[data-look='office'] .reply .who { color: var(--on-wall-faded); }
+[data-look='office'] .tick { border-radius: 50%; }
+[data-look='office'] .tick path { stroke: var(--on-agreed); }
+
+/* The small drawing in Settings */
+.sample[data-look='office'] { border: 1px solid var(--line); border-radius: 0; }
+.sample[data-look='office'] .sample-title { height: 11px; border-radius: 0; }
+.sample[data-look='office'] .sample-board { gap: 0; padding: 0; border: 1px solid var(--edge); border-top: 9px solid var(--head); border-radius: 0; box-shadow: 0 -1px var(--edge); }
+.sample[data-look='office'] .sample-board > * { height: 21px; border-radius: 0; box-shadow: inset 0 0 0 0.5px var(--line); }

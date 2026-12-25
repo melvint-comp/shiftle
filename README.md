@@ -1,0 +1,175 @@
+# Smallest Ask
+
+**Try it: https://smallest-ask.amplify.app** There's an example ready to use, and no sign-in.
+
+**Someone can't make their shift. Find the fewest people you need to ask, and what you'd be asking of them.**
+
+> **Status, 26 December 2026:** live on AWS Amplify. Links to the video and article will go here.
+
+![The rota with a two-person plan drawn on it, and the messages to send](docs/screenshots/plan.png)
+
+## The problem
+
+It's Friday evening in a small care home and someone can't make tomorrow's early. The shift lead needs cover that respects rest breaks, weekly hours, days off and who is trained to give medication. Often nobody can simply step in, but somebody could if somebody else took *their* shift.
+
+Working that out in your head is hard, so it's tempting to message everyone. That lands on a dozen people's evening off, when perhaps two of them could help.
+
+Absences take real time. In a general workforce survey cited by [researchers at KU Leuven](https://lirias.kuleuven.be/retrieve/674323), supervisors spent an average of 3.3 hours a week on them. That figure isn't specific to care homes.
+
+**Who it's for:** people who run the rota for a small team with real constraints. It was designed around care homes of about 10 to 60 staff. Clinics, kitchens and volunteer rotas have a similar problem.
+
+## What it does
+
+1. **Tap the shift that needs cover.** You get the plan that asks the fewest people, including swaps that involve more than one shift, drawn on the rota.
+2. **See what it means for them.** Each request shows its cost, such as "takes on a night" or "38 of 40 hours this week, with 3 days in a row". Everyone else has a reason beside their name, such as "Only 9h rest after Friday late".
+3. **Send the message.** It's already written. You can add a private link so the person can tap yes or no.
+4. **Someone says no, or doesn't answer?** The plan changes around them. It keeps every yes you already have.
+5. **Everyone says yes?** Update the rota, then let people know. There's a thank-you for those working, and a message for anyone who's no longer needed.
+
+<img src="docs/screenshots/reply.png" width="320" alt="What the person being asked sees: the shift they'd work, the shift it replaces, and equal yes and no buttons">
+
+## Try it with your own team
+
+There's no sign-up. The example opens first, so you can look around safely.
+
+1. Choose **Use your own rota**.
+2. Copy your week from a spreadsheet and paste it in: names first, then Monday to Sunday. Put "away" for leave or sickness.
+3. Set your shifts and rules, and tick who has the key skill.
+4. Go back to the rota and tap a shift.
+
+Your rota stays in that browser, so anyone who uses it can see it. On a shared computer, use **Delete my rota from this browser** when you finish.
+
+There are two designs: a bold wall planner, and Office formal, which is black, white and grey with a strict grid. Office formal comes in light and dark. Choose in **Settings**, where you can also turn off the animations. The choice stays in that browser.
+
+![The Office formal design: the same plan in black, white and grey, with a red line between the shifts that change](docs/screenshots/office.png)
+
+## Choices made for the people on the rota
+
+- **Leave isn't a free day.** Someone marked away is never asked. Neither is someone who'd rather not be asked to cover.
+- **Tiredness counts.** An early version suggested a 07:00 start for someone who had finished a night the morning before. It broke no rule, but it was a poor thing to ask. If there's an equally small plan, the app now avoids a day shift within two days of someone starting a night.
+- **Favours are shared.** If you covered in the last four weeks, you're less likely to be asked again.
+- **Nobody has to explain.** There's nowhere to record why someone is off, or why they said no. Messages never say who needs cover.
+- **People can change their minds.** Staff can take back a yes until it's confirmed. The manager can undo any answer, and the rota change itself.
+- **The manager decides.** The app suggests and shows its reasons. You can leave anyone out without saying why.
+
+These choices come from thinking through the situation and testing the app. **No shift leads or care staff have tried it yet**, so some of them may be wrong.
+
+## How it finds the smallest plan
+
+[`src/engine/solve.ts`](src/engine/solve.ts) checks every possible one-person plan, then every two-person plan, up to four people. The first size that works is the smallest. There's no AI in the app.
+
+- It works on one empty shift at a time. That misses nothing, because any working plan has to fill that shift somehow.
+- Each person makes at most one change.
+- Between equally small plans, it picks the one that asks least of people. A long absence can have hundreds of thousands of them, so it keeps only the gentlest five and drops any branch that can't beat those. The points are judgement calls. They're all in `burdenOf` in [`src/engine/rules.ts`](src/engine/rules.ts), so you can see and change them.
+- If a shift was already short, the plan only has to avoid making it worse.
+
+The tests compare its answers with a separate, slower solver on up to 300 small random rotas, for both the number of people and how much is asked of them.
+
+**Speed.** On a laptop, the example took under 1 ms. The slowest of about 37,000 random rotas took 100 ms, with teams of 15 to 60 and someone off for two to five shifts. There's a safety limit in case a rota is far harder than those. If it's reached before a plan is found, the app says it couldn't check everything.
+
+## How it's built
+
+```
+Browser                                    AWS Amplify Gen 3
+┌──────────────────────────────┐           ┌──────────────────────────────┐
+│ Rota, rules, plan search     │   page    │ Hosting                      │
+│ Saved in this browser        │◄──────────┤ serves the built files       │
+│                              │           │                              │
+│ Reply links (optional)       │   HTTPS   │ Data API                     │
+│  a first name and one change ┼──────────►│  └ Postgres, eight functions │
+└──────────────────────────────┘           └──────────────────────────────┘
+```
+
+| Part of Amplify | What it does here |
+|---|---|
+| Hosting | Builds and serves the site, including the `/reply` page that staff open |
+| Postgres and Data API | Hold reply links and answers. A row lock stops an answer and a confirmation from crossing |
+| Migrations | [`migrations/`](migrations/) defines the whole database. Each deployment applies any new file. Never edit one that's been applied: a test checks this |
+
+**The app doesn't depend on the database.** If it's asleep or paused, the rota and the search still work, and you can mark each answer by hand.
+
+Built with React, TypeScript, Vite and Postgres. Tested with Vitest, PGlite, Playwright and axe.
+
+## Privacy and security
+
+- Your rota stays in your browser. A reply link sends a first name, your workplace's name and the shift change to the server.
+- Each link holds a random code. It comes after the `#`, so it isn't sent when the page loads. The database stores only a SHA-256 hash of it.
+- The public can't read the tables. Visitors can only call eight functions, and each returns only what its code covers. [The database tests](tests/migration.test.ts) check this.
+- Links stop working after 3 days. Expired rows are deleted the next time anyone creates a link.
+- The whole site can create at most 300 sets of links an hour. Someone could use that up on purpose. If so, new links stop for a while and the rest of the app carries on.
+- A content security policy limits the page to its own files and its own backend.
+
+## Run it on your computer
+
+You need Node 22.12 or later.
+
+```bash
+npm ci
+npm run dev
+```
+
+That runs everything except reply links, which need a database. To try those too, use the stand-in from the tests. It runs the real migration in a temporary Postgres.
+
+```powershell
+# Terminal 1
+node tests/e2e/backend.mjs
+
+# Terminal 2 (PowerShell)
+$env:AMPLIFY_BACKEND_URL = 'http://127.0.0.1:4801'
+$env:AMPLIFY_BACKEND_PUBLISHABLE_KEY = 'test-key'
+npm run dev
+```
+
+### Tests
+
+```bash
+npm test                             # search, wording and database
+npx playwright install chromium      # once
+npm run test:e2e                     # the full journey in a browser, at desktop and phone sizes
+npx playwright install firefox webkit  # once, optional
+npm run test:browsers                # the same journey in Firefox, and in WebKit at iPhone size
+npm run build                        # type check and production build
+```
+
+They need neither Docker nor AWS. The browser tests include automated accessibility scans of each main screen. Those find only some problems, and nobody who uses assistive technology has tested the app yet.
+
+### Build settings
+
+There's no `.env` file to fill in, and no secret in this project.
+
+| Variable | Who sets it | What it's for |
+|---|---|---|
+| `AMPLIFY_BACKEND_URL` | Amplify, during a build | Address of the Data API. Without it, reply links are hidden |
+| `AMPLIFY_BACKEND_PUBLISHABLE_KEY` | Amplify, during a build | A public key, safe in a browser |
+| `CHROMIUM_PATH` | You, optional | Use a browser you already have for the tests |
+
+### If something goes wrong
+
+- **"Cannot find type definition file for 'node'" or "'vite/client'":** the packages aren't installed. Run `npm ci`.
+- **`npm ci` hangs or fails in Documents or Desktop on Windows:** Controlled Folder Access may be blocking Node. Keep the project in another folder, such as `C:\Users\you\dev`.
+
+## Deploying
+
+Read [the deployment plan](docs/deployment-plan.md) first. It covers permissions, costs, the exact commands and how to remove everything. [The testing plan](docs/testing-plan.md) has the checks that need a person. Deploy to preview and check it before you touch production.
+
+## What it costs
+
+Amplify's Basic plan is $0 a month, and an allowance that runs out pauses instead of billing. CloudWatch logs are billed separately after 5 GB a month. There are no paid APIs. [The deployment plan](docs/deployment-plan.md#costs) has the figures and sources.
+
+## Known limits
+
+- It looks at one Monday to Sunday week, so it can't see a shift worked the Sunday before.
+- Each person works at most one shift a day, and a plan involves at most four people.
+- There's one key skill per rota.
+- It ignores clock changes, so a night that weekend may be an hour out.
+- It follows the rules you enter. It doesn't know your contracts, your policies or the law.
+- The rota lives in one browser. Clearing that browser's data deletes it.
+- It's tested automatically in Chromium, Firefox and WebKit, the engine behind Safari. It was also tried by hand on a real iPhone on 26 December 2026, with no problems found. That was before the **Settings** page and Office formal were added.
+
+## How it was made
+
+Smallest Ask was built with Claude Code and the `aws-amplify` skill from the AWS Agent Toolkit. [How the skill was used](docs/evidence/amplify-skill.md) has the details.
+
+## Licence
+
+[MIT](LICENSE)

@@ -1,0 +1,376 @@
+import AxeBuilder from '@axe-core/playwright';
+import { type Page, expect, test } from '@playwright/test';
+
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('pageerror', (e) => errors.push(e.message));
+  // In WebKit, Playwright's own screenshot styles are refused by the content policy. The app's styles are all in its CSS file.
+  page.on('console', (m) => m.type() === 'error' && !/^Refused to apply a stylesheet/.test(m.text()) && errors.push(m.text()));
+});
+
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
+const begin = async (page: Page) => {
+  await page.goto('/');
+  await button(page, 'Find out who to ask').click();
+  await expect(heading(page, 'Ask two people')).toBeVisible();
+};
+const settle = async (page: Page) => {
+  await button(page, 'Kofi said yes').click();
+  await button(page, 'Grace said yes').click();
+  await button(page, 'Update the rota').click();
+  await expect(heading(page, "The rota's updated")).toBeVisible();
+};
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: `test-results/shots/${test.info().project.name}-${name}.png`, fullPage: true, animations: 'disabled' });
+/** Automated checks only find some accessibility problems, but the ones they find are real. */
+const checkAccess = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+};
+const pasteRota = async (page: Page, text: string) => {
+  await page.goto('/');
+  await button(page, 'Use your own rota').click();
+  await page.getByLabel(/Copy it from your spreadsheet/).fill(text);
+  await button(page, 'Replace the rota with this').click();
+};
+
+test('a first visitor fixes the example, tells people, and it survives a reload', async ({ page }) => {
+  await page.goto('/');
+  await shot(page, '1-home');
+  await begin(page);
+  await expect(page.getByText("One person can't fix it alone")).toBeVisible();
+  await expect(page.getByText('That makes 38 of 40 hours this week, with 3 days in a row.')).toBeVisible();
+  await page.getByText("Why can't one person cover it?").click();
+  await shot(page, '2-plan');
+  await settle(page);
+  await page.reload();
+  await expect(page.getByText(/^Thank you, Kofi\. It's confirmed/)).toBeVisible();
+  await shot(page, '6-tell-people');
+  await button(page, "I've told everyone").click();
+  await expect(button(page, /^Early, Kofi, Saturday/)).toBeVisible();
+  await expect(button(page, /, Dana, Saturday/)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+const screens: Record<string, (page: Page) => Promise<unknown>> = {
+  'the example': (page) => page.goto('/'),
+  'the plan': async (page) => {
+    await begin(page);
+    await page.getByText("Why can't one person cover it?").click();
+    await button(page, "Don't ask Grace this time").click();
+  },
+  'telling people': async (page) => { await begin(page); await settle(page); },
+  'setting up, with a mistake': (page) => pasteRota(page, 'Sam\tE\tQ'),
+  'the reply page': async (page) => {
+    await begin(page);
+    await button(page, 'Add yes or no links').click();
+    const href = await page.getByRole('link', { name: 'See what Kofi sees' }).getAttribute('href');
+    await page.goto(href!);
+    await expect(heading(page, 'Kofi, could you help?')).toBeVisible();
+    await checkAccess(page);
+    await button(page, 'Yes, I can').click();
+    await expect(heading(page, 'Thank you, Kofi')).toBeVisible();
+  },
+};
+for (const [name, open] of Object.entries(screens)) {
+  test(`accessibility scan: ${name}`, async ({ page }) => {
+    await open(page);
+    await checkAccess(page);
+  });
+}
+
+test('undo puts the rota back', async ({ page }) => {
+  await begin(page);
+  await settle(page);
+  await button(page, 'Undo the rota change').click();
+  await expect(button(page, /^Early, Dana, Saturday/)).toBeVisible();
+});
+
+test('a slip can be undone, and no answer is not a no', async ({ page }) => {
+  await begin(page);
+  await button(page, 'Kofi said no').click();
+  await expect(page.getByText('Kofi said no. Undo')).toBeVisible();
+  await expect(heading(page, 'Hana')).toBeVisible();
+  await button(page, 'Undo for Kofi').click();
+  await expect(heading(page, 'Kofi')).toBeVisible();
+
+  await button(page, "Don't ask Grace this time").click();
+  await expect(page.getByText('Not asking Grace. Undo')).toBeVisible();
+  await button(page, 'Undo for Grace').click();
+
+  await button(page, 'Kofi said yes').click();
+  await expect(heading(page, 'Ask one more person')).toBeFocused();
+  await button(page, "Undo Kofi's yes").click();
+  await expect(heading(page, 'Ask two people')).toBeVisible();
+});
+
+test('people already messaged are never dropped without a word', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await begin(page);
+  await button(page, 'Copy message to Grace').click();
+  await expect(page.getByText('Copied. Paste it into a text or chat.')).toBeVisible();
+  // WebKit never lets a test read the clipboard.
+  if (browserName !== 'webkit') expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Hi Grace, it's Larkfield House\. .*It's fine to say no\./);
+
+  page.once('dialog', (d) => d.dismiss());
+  await button(page, 'Use your own rota').click();
+  await expect(heading(page, 'Ask two people')).toBeVisible();
+
+  await button(page, 'No answer from Grace, try someone else').click();
+  await expect(page.getByText("You won't need Grace after all.")).toBeVisible();
+  await button(page, 'Kofi said yes').click();
+  await button(page, 'Owen said yes').click();
+  await button(page, 'Update the rota').click();
+  await expect(page.getByText(/^Hi Grace, the shift I messaged you about is sorted/)).toBeVisible();
+});
+
+test('reply links: a yes arrives, a no re-plans and keeps the yes, then everyone is told', async ({ page, context }) => {
+  // It waits for two rounds of checking for replies, which can take 12 seconds each.
+  test.setTimeout(45_000);
+  const sent: string[] = [];
+  page.on('request', (r) => r.url().includes('/rest/') && sent.push(r.postData() ?? ''));
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  const links = page.getByRole('link', { name: /^See what/ });
+  await expect(links).toHaveCount(2);
+  expect(sent.join()).not.toMatch(/dana/i);
+  const [kofi, grace] = await links.evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
+
+  const phone = await context.newPage();
+  await phone.goto(kofi);
+  await expect(heading(phone, 'Kofi, could you help?')).toBeVisible();
+  await expect(phone.getByText('Dana')).toHaveCount(0);
+  await shot(phone, '3-reply');
+  await button(phone, 'Yes, I can').click();
+  await expect(heading(phone, 'Thank you, Kofi')).toBeVisible();
+
+  const second = await context.newPage();
+  await second.goto(grace);
+  await button(second, "No, I can't").click();
+  await expect(second.getByText("That's completely fine.")).toBeVisible();
+
+  await page.bringToFront();
+  await expect(page.getByText('said yes', { exact: true })).toBeVisible({ timeout: 12_000 });
+  await expect(heading(page, 'Ask one more person')).toBeVisible({ timeout: 12_000 });
+  await shot(page, '4-replan');
+  await button(page, 'Add a yes or no link').click();
+  await expect(links).toHaveCount(1);
+  await button(page, 'Owen said yes').click();
+  await button(page, 'Update the rota').click();
+  await expect(heading(page, "The rota's updated")).toBeVisible();
+  await phone.reload();
+  await expect(heading(phone, "It's confirmed. Thank you.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a yes taken back is caught before the rota changes', async ({ page, context }) => {
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  const kofi = await page.getByRole('link', { name: 'See what Kofi sees' }).getAttribute('href');
+  await button(page, 'Kofi said yes').click();
+  await button(page, 'Grace said yes').click();
+  // Hold back the regular check, so only the last one, on pressing the button, can catch it.
+  let confirming = false;
+  page.on('request', (r) => { confirming ||= r.url().endsWith('/rpc/confirm_request'); });
+  await page.route('**/rpc/request_status', (route) => (confirming ? route.continue() : route.abort()));
+  const phone = await context.newPage();
+  await phone.goto(kofi!);
+  await button(phone, 'Yes, I can').click();
+  await button(phone, "Sorry, I can't after all").click();
+  await expect(phone.getByText("That's completely fine.")).toBeVisible();
+  await button(page, 'Update the rota').click();
+  await expect(page.getByText('Kofi said no. Undo')).toBeVisible();
+  await expect(heading(page, "The rota's updated")).toHaveCount(0);
+});
+
+test('someone who agrees in person still sees the truth on their link', async ({ page, context }) => {
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  const grace = await page.getByRole('link', { name: 'See what Grace sees' }).getAttribute('href');
+  await settle(page);
+  const phone = await context.newPage();
+  await phone.goto(grace!);
+  await expect(heading(phone, "It's confirmed. Thank you.")).toBeVisible();
+  await expect(phone.getByText("You're working")).toBeVisible();
+});
+
+test('still works when the reply service is down', async ({ page }) => {
+  await page.route('**/rest/**', (route) => route.abort());
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  await expect(page.getByText("Links aren't working right now.")).toBeVisible({ timeout: 20_000 });
+  await settle(page);
+});
+
+test('a page left open stops checking for replies, and starts again when someone comes back', async ({ page }) => {
+  await page.clock.install();
+  let checks = 0;
+  page.on('request', (r) => r.url().endsWith('/rest/rpc/request_status') && checks++);
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  await expect(page.getByText('Waiting for Kofi.')).toBeVisible();
+  await page.clock.fastForward('31:00');
+  await expect(page.getByText('Paused checking for replies.').first()).toBeVisible();
+  const before = checks;
+  await page.clock.fastForward('10:00');
+  expect(checks).toBe(before);
+  await page.getByText('Paused checking for replies.').first().click();
+  await expect(page.getByText('Waiting for Kofi.')).toBeVisible();
+  await expect.poll(() => checks).toBeGreaterThan(before);
+});
+
+test('a broken link explains itself', async ({ page }) => {
+  for (const hash of ['', '#nonsense', `#${'a'.repeat(64)}`]) {
+    await page.goto('about:blank');
+    await page.goto(`/reply${hash}`);
+    await expect(heading(page, "This link doesn't work any more")).toBeVisible();
+  }
+});
+
+test('a manager brings their own rota, and mistakes are explained', async ({ page }) => {
+  await pasteRota(page, 'Sam\tE\tQ');
+  await shot(page, '5-setup');
+  await expect(page.getByText(`Sam, Tue: "Q" isn't one of your shift codes.`)).toBeVisible();
+  await page.getByLabel(/Copy it from your spreadsheet/).fill('Name,Mon,Tue,Wed,Thu,Fri,Sat,Sun\nSam,E,E,L,,,N,N\nAlex,off,L,E,E,AL,,');
+  await button(page, 'Replace the rota with this').click();
+  await expect(page.getByText('Your rota is in, with 2 people.')).toBeVisible();
+  await expect(page.getByLabel('Alex, Friday')).toHaveValue('away');
+  await page.reload();
+  await expect(page.getByRole('rowheader', { name: 'Alex' })).toBeVisible();
+  await expect(page.getByText('An example.')).toHaveCount(0);
+  await expect(heading(page, 'Our team')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('replacing a rota can be undone, and removing a person asks first', async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'Use your own rota').click();
+  await button(page, 'Start with an empty one').click();
+  await expect(page.getByRole('rowheader')).toHaveCount(1);
+  await button(page, 'Add a person').click();
+  await expect(page.getByLabel('Name', { exact: true }).last()).toBeFocused();
+  page.once('dialog', (d) => d.dismiss());
+  await button(page, 'Remove New person').click();
+  await expect(page.getByRole('rowheader')).toHaveCount(2);
+  await button(page, 'Undo').click();
+  await expect(page.getByRole('rowheader')).toHaveCount(14);
+});
+
+test('the whole plan works from the keyboard', async ({ page }) => {
+  await page.goto('/');
+  await button(page, /^Early, Dana, Saturday/).focus();
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Ask two people')).toBeFocused();
+  await button(page, 'Kofi said yes').focus();
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Ask one more person')).toBeFocused();
+  await button(page, 'Grace said yes').focus();
+  await page.keyboard.press('Enter');
+  await button(page, 'Update the rota').focus();
+  await page.keyboard.press('Enter');
+  await expect(heading(page, "The rota's updated")).toBeFocused();
+});
+
+test('the missed shift is in view, and the chain never crosses a shift name', async ({ page }) => {
+  await begin(page);
+  const board = page.getByRole('region', { name: "This week's rota" });
+  const gap = board.locator('.gone');
+  const [frame, box] = [(await board.boundingBox())!, (await gap.boundingBox())!];
+  expect(box.x).toBeGreaterThanOrEqual(frame.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+
+  const crossed = await page.evaluate(() => {
+    const hits: string[] = [];
+    const svg = document.querySelector('.chain')!.getBoundingClientRect();
+    const names = [...document.querySelectorAll('.joining, .leaving, .gone')].map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector('s') ?? el.firstChild!);
+      return { text: el.textContent, box: range.getBoundingClientRect() };
+    });
+    document.querySelectorAll<SVGPathElement>('.chain path').forEach((path) => {
+      const length = path.getTotalLength();
+      for (let i = 0; i <= 200; i++) {
+        const p = path.getPointAtLength((length * i) / 200);
+        const [x, y] = [p.x + svg.left, p.y + svg.top];
+        for (const { text, box: b } of names) if (x > b.left && x < b.right && y > b.top + 3 && y < b.bottom - 3) hits.push(text!);
+      }
+    });
+    return [document.querySelectorAll('.chain path').length, [...new Set(hits)]];
+  });
+  expect(crossed).toEqual([3, []]);
+});
+
+test('the page never scrolls sideways', async ({ page }) => {
+  await begin(page);
+  const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await over()).toBeLessThanOrEqual(0);
+  await button(page, 'Use your own rota').click();
+  expect(await over()).toBeLessThanOrEqual(0);
+});
+
+for (const tone of ['Light', 'Dark']) test(`settings: the ${tone.toLowerCase()} office design is kept, and its settings and plan are readable`, async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'Settings').click();
+  await expect(heading(page, 'Settings')).toBeFocused();
+  await checkAccess(page);
+  await button(page, /^Office formal/).click();
+  await expect(button(page, /^Office formal/)).toHaveAttribute('aria-pressed', 'true');
+  await checkAccess(page);
+  await page.getByRole('radio', { name: tone, exact: true }).check();
+  await checkAccess(page);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-tone', tone.toLowerCase());
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'office');
+  await expect(heading(page, 'Settings')).toBeVisible();
+
+  await button(page, 'Back to the rota').click();
+  await expect(button(page, 'Settings')).toBeFocused();
+  await button(page, 'Find out who to ask').click();
+  await expect(heading(page, 'Ask two people')).toBeVisible();
+  await checkAccess(page);
+  await shot(page, `6-office-${tone.toLowerCase()}`);
+
+  await button(page, 'Settings').click();
+  await button(page, /^Wall planner/).click();
+  await page.reload();
+  await expect(page.locator('html')).not.toHaveAttribute('data-look', 'office');
+  expect(errors).toEqual([]);
+});
+
+for (const tone of ['light', 'dark']) test(`the ${tone} office design is readable when replying, telling people and setting up`, async ({ page, context }) => {
+  await context.addInitScript((chosen) => {
+    localStorage.setItem('smallest-ask:look', 'office');
+    localStorage.setItem('smallest-ask:tone', chosen);
+  }, tone);
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  const phone = await context.newPage();
+  await phone.goto((await page.getByRole('link', { name: 'See what Kofi sees' }).getAttribute('href'))!);
+  await expect(button(phone, 'Yes, I can')).toBeVisible();
+  await expect(phone.locator('html')).toHaveAttribute('data-tone', tone);
+  await checkAccess(phone);
+  await page.bringToFront();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await settle(page);
+  await checkAccess(page);
+  await button(page, "I've told everyone").click();
+  await button(page, 'Use your own rota').click();
+  await expect(page.locator('html')).toHaveAttribute('data-tone', tone);
+  await checkAccess(page);
+  expect(errors).toEqual([]);
+});
+
+test('settings: a plan in progress is kept, the back button works, and movement can be turned off', async ({ page }) => {
+  await begin(page);
+  await button(page, 'Kofi said yes').click();
+  await button(page, 'Settings').click();
+  await page.getByLabel('Show movement').uncheck();
+  await page.goBack();
+  await expect(heading(page, 'Ask one more person')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('said yes', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  expect(errors).toEqual([]);
+});

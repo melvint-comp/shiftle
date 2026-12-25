@@ -1,0 +1,3 @@
+# Every checkout keeps Unix line endings. Amplify compares each applied migration byte for byte.
+* text=auto eol=lf
+*.png binary

@@ -141,7 +141,7 @@ It passes AWS's policy checker, and it can't delete the app or hand Amplify any 
 | Requests | 1 million | About 24,000, plus checks for answers | Pauses |
 | Data transfer | 100 GB | About 0.4 GB | Pauses |
 | Database capacity | 100 BCU-hours | About 38 | Backend pauses until the 1st, then you resume it |
-| Build compute | 5 vCPU-hours, 400 GB-hours | Not measured yet, see below | Pauses |
+| Build compute | 5 vCPU-hours, 400 GB-hours | Under 1%, going by the figures below | Pauses |
 | Storage | 1 GB a branch, 2 GB an account | Under 1 MB | Backend pauses |
 | CloudWatch logs | 5 GB | Far below 1 GB | $0.67 per GB written, $0.03 per GB stored |
 
@@ -149,8 +149,11 @@ It passes AWS's policy checker, and it can't delete the app or hand Amplify any 
 
 **Measured so far, on 26 December 2026**
 
-- **Database:** 1.45 of 100 BCU-hours this month, across preview and production, including all testing.
-- **Builds:** 13 deployments, which took under 4 minutes altogether from start to finish. The AWS command line doesn't show how much build compute that used. Only the [usage page](https://console.aws.amazon.com/amplifygen3/plan/usage) does.
+These come from the [usage page](https://console.aws.amazon.com/amplifygen3/plan/usage), which also shows that the account is on the Basic plan.
+
+- **Database:** 1.5 BCU-hours, across preview and production, including all testing. The page shows an allowance of 200, but the pricing page says 100, so this plan counts on 100.
+- **Builds:** 71.3 of 18,000 vCPU-seconds, and 129.9 of 1,440,000 GB-seconds, for 13 deployments.
+- **Requests:** 1,791 of 1,000,000. Data transfer and storage both show as 0.
 - **Keeping the backend awake:** the [scheduled job](testing-plan.md#3-keep-it-running-while-its-judged) wakes one database for about 5 minutes every other day, which should come to under 1 BCU-hour a month.
 - **Anything else that could cost money:** no Lambda functions, S3 buckets, databases or servers in Mumbai. The log groups were still reported as empty.
 
@@ -271,7 +274,7 @@ Both migrations should show as applied. Then test it by hand, using only the mad
 7. After a yes, choosing **Sorry, I can't after all** on the reply page is noticed before the rota changes.
 8. After **Update the rota**, a person who's working sees that it's confirmed, and a person who isn't needed sees that.
 9. A link with one character changed is refused, with a clear message.
-10. The requests sent contain a first name, the workplace's name and one shift change, and never the name of the person who's off.
+10. The requests sent contain a first name, the workplace's name and the shifts involved, and never the name of the person who's off.
 11. The public can't read either table. Both of these should return a permission error, not rows:
 
 ```powershell
@@ -279,7 +282,7 @@ curl.exe -i "<backend address>/rest/requests" -H "apikey: <publishable key>"
 curl.exe -i "<backend address>/rest/asks" -H "apikey: <publishable key>"
 ```
 
-On 26 December 2026, all four requests (both tables, in preview and production) were refused with status 401 and code `42501`. The public description of the API lists the eight functions and no tables.
+On 26 December 2026, all four requests (both tables, in preview and production) were refused with status 401 and code `42501`. The public description of the API lists the eight functions and no tables. Amplify's own database check (`aws amplifygen3 db lint`, which needs Docker) found no errors in either environment. Its only two warnings say that the public can't reach these tables, which is the intention.
 
 ### 5. Deploy to Production
 

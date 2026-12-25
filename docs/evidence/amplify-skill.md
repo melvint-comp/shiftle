@@ -1,4 +1,4 @@
-# How the Amplify skill was installed and used
+# How the Amplify Skill Was Installed and Used
 
 This is the record for the competition's rule that the Amplify skill from the AWS Agent Toolkit must be installed and used.
 
@@ -79,7 +79,7 @@ OK https://smallest-ask.amplify.app answers 200 after 4s
 The change reaches all visitors in about 5 to 10 seconds.
 ```
 
-## Still to add
+## Still to Add
 
 - **A screenshot of the skill in Claude Code.** Scroll up to `Launching skill: aws-amplify` in the original session, or type `/aws-amplify` in a new one. Check that no account number or email shows.
 

@@ -1,14 +1,14 @@
-# Testing plan
+# Testing Plan
 
 Automated tests cover the main journeys. This page is for the checks that need a person.
 
-## 1. Try it with one or two people
+## 1. Try It with One or Two People
 
 **Who:** someone who has arranged shift cover, in care or anywhere else. **Time:** 5 to 10 minutes each. **Data:** only the made-up example and the made-up rota below. Never use a real rota or real names.
 
 Nobody who runs a real rota has tried the app yet. Until they do, "this feels fair" and "this is easy to follow" are our assumptions.
 
-### Before you start
+### Before You Start
 
 Say: "I'm testing the app, not you. If something is confusing, that's useful. Please say what you're thinking as you go. You can stop at any time."
 
@@ -31,7 +31,7 @@ Jo			Night	Night
 Lee		away	Early	Early
 ```
 
-### Questions afterwards
+### Questions Afterwards
 
 1. What did the app suggest, and why do you think it chose those people?
 2. Would you send those requests as they are? What would you change?
@@ -42,7 +42,7 @@ Lee		away	Early	Early
 
 Avoid "Did you like it?" and "Was that easy?" They invite polite answers.
 
-### Notes for each person
+### Notes for Each Person
 
 | | Notes |
 |---|---|
@@ -59,7 +59,7 @@ Avoid "Did you like it?" and "Was that easy?" They invite polite answers.
 
 Afterwards, write down what you saw separately from what you think it means. One or two people can show you problems. They can't prove that it works for everyone. Quote someone in the article only if they agree.
 
-## 2. Check it on real devices
+## 2. Check It on Real Devices
 
 Do this on preview, then again on production. Automated WebKit tests are close to Safari, but they aren't an iPhone.
 
@@ -85,7 +85,7 @@ Tried on 26 December 2026, with no problems found. The **Settings** page and Off
 - [ ] Do the whole example using only the keyboard. You can always see where you are.
 - [ ] **Copy message** works.
 
-## 3. Keep it running while it's judged
+## 3. Keep It Running While It's Judged
 
 AWS pauses an unused free backend after 7 days. The data stays, but reply links stop working until somebody resumes it. The rota, the plans and marking answers by hand carry on.
 

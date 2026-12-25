@@ -1,8 +1,8 @@
-# Deployment plan
+# Deployment Plan
 
 **Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, with **Settings** and Office formal, went live there later the same night (`mcff5sk0rp`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 hasn't been run. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
 
-## Where things stand
+## Where Things Stand
 
 This is how things stood before the repair, on 25 December 2026. **Since then:** both environments use the narrow roles, and preview deployment `5cebkmis1t` succeeded. It skipped the first migration and applied the second, and every check in step 4 passed in automated browsers. Check 4 still needs a real phone on mobile data.
 
@@ -21,7 +21,7 @@ This is how things stood before the repair, on 25 December 2026. **Since then:**
 
 **The fix, which is done.** That file is back to exactly what AWS applied, and its checksum matches the one stored in both databases. The later changes are in a second file, `20261225230000_confirm_and_take_back.sql`. The two together give exactly the same database as before. A test fails if anyone edits the first file again, and `.gitattributes` stops Git changing its line endings.
 
-### Repair or start again?
+### Repair or Start Again?
 
 | | A. Repair it (recommended) | B. Delete and recreate it |
 |---|---|---|
@@ -34,7 +34,7 @@ This is how things stood before the repair, on 25 December 2026. **Since then:**
 
 If A fails, nothing is lost and B is still there. The steps for B are [at the end](#if-the-repair-doesnt-work).
 
-## What gets created
+## What Gets Created
 
 ```
 Visitor ── HTTPS ──► Amplify Hosting (CDN)      serves the built files
@@ -64,7 +64,7 @@ Nothing beyond Amplify and its logs is needed: no Lambda, S3 bucket, network or 
 
 ## Permissions
 
-### The app's own role
+### The App's Own Role
 
 The CLI attaches `PowerUserAccess` to each role it creates. **This app doesn't need it.** It has no server code: the visitor's browser talks to the Data API directly, so the role only has to run builds and write their logs.
 
@@ -88,11 +88,11 @@ AWS's policy checker found no problems with it. In AWS's simulator, the preview 
 
 No operation in this project is known to need more than the narrow role.
 
-### The Amplify service role
+### The Amplify Service Role
 
 `AmplifyGen3ServiceRole` uses [a policy that AWS manages](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmplifyGen3ServiceRolePolicy.md). It's broader than this app needs, covering logs, storage discovery and DNS records. Gen 3 requires it.
 
-### The person deploying
+### The Person Deploying
 
 The CLI currently signs in with a role that has full access to the account. That works, and it's needed once for step 1, which creates roles. After that, this is enough to deploy and to read logs:
 
@@ -124,7 +124,7 @@ It passes AWS's policy checker, and it can't delete the app or hand Amplify any 
 | Reply links | Random codes, stored as hashes, that stop working after 3 days |
 | AWS sign-in | Stays in your CLI profile, never in the project |
 
-### What changes once it's public
+### What Changes Once It's Public
 
 - **Anyone can call the eight public functions.** Someone could use up the 300 link sets an hour, or keep the database awake until its monthly allowance runs out. Links would stop working and the rest of the app would carry on.
 - **Access logs include visitors' IP addresses.** At the current settings, Amplify samples 5% of production requests and keeps them for 7 days.
@@ -162,7 +162,7 @@ Sources: [Amplify pricing](https://aws.amazon.com/amplify/pricing/), [Amplify pl
 
 Run one step at a time, and check the result before you go on. Steps 1, 3, 5 and 6 each need a clear yes from the account owner first.
 
-### Before you start
+### Before You Start
 
 - Node 22.12 or later, and AWS CLI 2.44.8 or later.
 - You're in the project folder, and it contains `package-lock.json`.
@@ -176,7 +176,7 @@ aws configure get region
 aws amplifygen3 app list
 ```
 
-### 1. Create the narrower roles and use them
+### 1. Create the Narrower Roles and Use Them
 
 ```powershell
 $account = aws sts get-caller-identity --query Account --output text
@@ -221,7 +221,7 @@ aws amplifygen3 env get --env preview --output json
 aws amplifygen3 env get --env production --output json
 ```
 
-### 2. Check the project once more
+### 2. Check the Project Once More
 
 ```powershell
 npm ci
@@ -229,7 +229,7 @@ npm test
 npm run build
 ```
 
-### 3. Deploy to preview
+### 3. Deploy to Preview
 
 ```powershell
 aws amplifygen3 deploy --env preview
@@ -244,7 +244,7 @@ aws amplifygen3 deployment list --env preview
 aws amplifygen3 logs get --env preview --log-type deployment --deployment-id <id>
 ```
 
-### 4. Check preview
+### 4. Check Preview
 
 Use the address printed after `Visit:`.
 
@@ -271,7 +271,7 @@ Both migrations should show as applied. Then test it by hand, using only the mad
 curl.exe -i "<backend address>/rest/requests" -H "apikey: <publishable key>"
 ```
 
-### 5. Deploy to production
+### 5. Deploy to Production
 
 Only after everything in step 4 works, and with a separate yes:
 
@@ -281,7 +281,7 @@ aws amplifygen3 deploy --env production
 
 Production has its own empty database, so repeat every check in step 4 using `production`. Then put the address in the README, the article and the checklist.
 
-### 6. Remove the two unused roles
+### 6. Remove the Two Unused Roles
 
 Once production works, delete the two roles the CLI made. Their names start with `Amplify-smallest-ask-`.
 
@@ -293,7 +293,7 @@ aws iam detach-role-policy --role-name <name> --policy-arn arn:aws:iam::aws:poli
 aws iam delete-role --role-name <name>
 ```
 
-### If something goes wrong later
+### If Something Goes Wrong Later
 
 ```powershell
 aws amplifygen3 deployment list --env production
@@ -302,7 +302,7 @@ aws amplifygen3 rollback help
 
 A rollback restores the site but not the database.
 
-## Keeping costs under control
+## Keeping Costs Under Control
 
 - Check the [Amplify usage page](https://console.aws.amazon.com/amplifygen3/plan/usage) once a week during judging.
 - Set a small monthly budget with an email alert in [AWS Budgets](https://console.aws.amazon.com/billing/home#/budgets). [Budget alerts are free](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/).
@@ -310,7 +310,7 @@ A rollback restores the site but not the database.
 - Follow [the checks for the judging period](testing-plan.md#3-keep-it-running-while-its-judged), so the backend doesn't pause.
 - To see what you've really been charged, open **Bills** in the [Billing console](https://console.aws.amazon.com/billing/home). It's free. The Cost Explorer API charges for each request.
 
-## Removing everything
+## Removing Everything
 
 Wait until judging is over. This is permanent.
 
@@ -343,7 +343,7 @@ aws logs describe-delivery-destinations --query "deliveryDestinations[?contains(
 
 In the console, look under [Amplify](https://console.aws.amazon.com/amplifygen3/), CloudWatch → Log groups, and IAM → Roles, with the region set to Mumbai. Check [Billing](https://console.aws.amazon.com/billing/home) again a few days later, because charges can take time to appear.
 
-## If the repair doesn't work
+## If the Repair Doesn't Work
 
 This is option B. It permanently deletes the app and both databases, so it needs a separate yes.
 

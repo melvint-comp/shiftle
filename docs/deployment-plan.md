@@ -1,10 +1,10 @@
 # Deployment Plan
 
-**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, with **Settings** and Office formal, went live there later the same night (`mcff5sk0rp`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 hasn't been run. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
+**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which corrects what the app says when a rota is already short, went live there at 03:49 the same night (`7sxt4ckzur`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is half done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
 
 ## Where Things Stand
 
-This is how things stood before the repair, on 25 December 2026. **Since then:** both environments use the narrow roles, and preview deployment `5cebkmis1t` succeeded. It skipped the first migration and applied the second, and every check in step 4 passed in automated browsers. Check 4 still needs a real phone on mobile data.
+This is how things stood before the repair, on 25 December 2026. **Since then:** both environments use the narrow roles, and preview deployment `5cebkmis1t` succeeded. It skipped the first migration and applied the second, and every check in step 4 passed in automated browsers. Production followed, and works.
 
 | | |
 |---|---|
@@ -78,7 +78,7 @@ The commands in step 1 replace it with a role that has only these permissions:
 
 Only the Amplify service can use the role, and only for this app and environment. This follows [AWS's guide to custom roles](https://docs.aws.amazon.com/amplify/latest/userguide/add-IAM-roles.md).
 
-AWS's policy checker found no problems with it. In AWS's simulator, the preview role can write its build log and reach its own backend, but not production's, and it can't use S3, EC2 or IAM. **The preview deployment then ran with it successfully**, including its build log and reply links. Production hasn't been deployed yet.
+AWS's policy checker found no problems with it. In AWS's simulator, the preview role can write its build log and reach its own backend, but not production's, and it can't use S3, EC2 or IAM. **Preview and production have both been deployed with their own narrow role since then**, and their build logs and reply links work.
 
 | | Narrow role | `PowerUserAccess` |
 |---|---|---|
@@ -265,11 +265,14 @@ Both migrations should show as applied. Then test it by hand, using only the mad
 8. After **Update the rota**, a person who's working sees that it's confirmed, and a person who isn't needed sees that.
 9. A link with one character changed is refused, with a clear message.
 10. The requests sent contain a first name, the workplace's name and one shift change, and never the name of the person who's off.
-11. The public can't read the table. This should return a permission error, not rows:
+11. The public can't read either table. Both of these should return a permission error, not rows:
 
 ```powershell
 curl.exe -i "<backend address>/rest/requests" -H "apikey: <publishable key>"
+curl.exe -i "<backend address>/rest/asks" -H "apikey: <publishable key>"
 ```
+
+On 26 December 2026, all four requests (both tables, in preview and production) were refused with status 401 and code `42501`. The public description of the API lists the eight functions and no tables.
 
 ### 5. Deploy to Production
 
@@ -283,7 +286,7 @@ Production has its own empty database, so repeat every check in step 4 using `pr
 
 ### 6. Remove the Two Unused Roles
 
-Once production works, delete the two roles the CLI made. Their names start with `Amplify-smallest-ask-`.
+Production works, so the two roles the CLI made can go. Their names start with `Amplify-smallest-ask-`. Checked on 26 December 2026: neither environment uses them, and both were last used on 25 December. The production one has already lost its `PowerUserAccess` policy, so skip `detach-role-policy` for it. The preview one still has it.
 
 ```powershell
 aws iam list-roles --query "Roles[?starts_with(RoleName,'Amplify-smallest-ask-')].RoleName" --output text

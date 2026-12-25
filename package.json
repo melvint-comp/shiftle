@@ -11,6 +11,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "proof": "vitest run tests/proof.test.ts --reporter=default --silent=false",
     "test:e2e": "playwright test --project desktop --project phone",
     "test:browsers": "playwright test --project firefox --project iphone",
     "build": "tsc --noEmit && vite build",

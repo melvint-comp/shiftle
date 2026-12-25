@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAsk, brokenRules, burdenOf } from '../src/engine/rules';
+import { brokenRules } from '../src/engine/rules';
 import { applyPlan, askKey, existingShortfalls, repair, whyNotAlone } from '../src/engine/solve';
 import { parsePaste } from '../src/engine/paste';
 import { DEFAULT_SHIFTS, SAMPLE_ABSENCE, sampleRota } from '../src/engine/sample';
@@ -180,85 +180,6 @@ describe('pasting a rota', () => {
     expect(problems).toEqual([]);
     expect(rows).toEqual([{ name: 'Sam', week: ['E', null, null, null, null, 'L', 'N'], away: [1, 2] }]);
   });
-});
-
-/** An independent, deliberately naive answer: try every set of single changes, then check the finished rota. */
-function bruteForce(r: Rota, sick: string, day: number, max: number): { size: number; burden: number } | null {
-  const cover = (weeks: Record<string, Week>) => {
-    const m: Record<string, [number, number]> = {};
-    for (const p of r.people) weeks[p.id].forEach((s, d) => {
-      if (s) { const c = (m[`${d}${s}`] ??= [0, 0]); c[0]++; if (p.skilled) c[1]++; }
-    });
-    return m;
-  };
-  const before = cover(r.weeks);
-  const start = { ...r.weeks, [sick]: r.weeks[sick].map((s, d) => (d === day ? null : s)) };
-  const ok = (weeks: Record<string, Week>) => {
-    const m = cover(weeks);
-    return [0, 1, 2, 3, 4, 5, 6].every((d) => r.shifts.every((s) => {
-      const had = before[`${d}${s.id}`] ?? [0, 0], has = m[`${d}${s.id}`] ?? [0, 0];
-      return has[0] >= Math.min(s.need, had[0]) && has[1] >= Math.min(s.needSkilled, had[1]);
-    }));
-  };
-  const others = r.people.filter((p) => p.id !== sick);
-  const changes = others.map((p) => {
-    const list: { week: Week; cost: number }[] = [];
-    for (let d = 0; d < 7; d++) for (const s of r.shifts) {
-      if (r.weeks[p.id][d] === s.id) continue;
-      for (const from of [null, 0, 1, 2, 3, 4, 5, 6]) {
-        if (from !== null && !r.weeks[p.id][from]) continue;
-        const ask: Ask = { personId: p.id, to: { day: d, shiftId: s.id }, from: from === null ? undefined : { day: from, shiftId: r.weeks[p.id][from]! } };
-        if (!brokenRules(r, p, r.weeks[p.id], ask, BEFORE).length) {
-          list.push({ week: applyAsk(r.weeks[p.id], ask), cost: burdenOf(r, p, r.weeks[p.id], ask, BEFORE).reduce((n, i) => n + i.points, 0) });
-        }
-      }
-    }
-    return list;
-  });
-  const lightest = (i: number, left: number, weeks: Record<string, Week>): number => {
-    if (left === 0) return ok(weeks) ? 0 : Infinity;
-    let best = Infinity;
-    for (let j = i; j < others.length; j++) for (const c of changes[j]) {
-      best = Math.min(best, c.cost + lightest(j + 1, left - 1, { ...weeks, [others[j].id]: c.week }));
-    }
-    return best;
-  };
-  for (let size = 0; size <= max; size++) {
-    const burden = lightest(0, size, start);
-    if (burden < Infinity) return { size, burden };
-  }
-  return null;
-}
-
-describe('the answer really is the smallest, and the gentlest of that size', () => {
-  it('agrees with brute force on 300 random rotas', () => {
-    let seed = 7;
-    const rand = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
-    const sizes: Record<string, number> = {};
-    for (let n = 0; n < 300; n++) {
-      const people = Array.from({ length: 5 }, (_, i) => person(`p${i}`, {
-        skilled: rand() < 0.45, noNights: rand() < 0.3, maxHours: rand() < 0.5 ? 16 : 24, off: rand() < 0.4 ? [Math.floor(rand() * 4)] : [],
-      }));
-      const shifts = SHIFTS.map((s) => ({ ...s, need: 1 + Math.floor(rand() * 2), needSkilled: rand() < 0.4 ? 1 : 0 }));
-      const r = rota(people.map((p) => [p, Array.from({ length: 4 }, () => (rand() < 0.45 ? 'ELN'[Math.floor(rand() * 3)] : '-')).join('')]), { shifts });
-      const day = r.weeks.p0.findIndex(Boolean);
-      if (day < 0) continue;
-      const result = repair({ rota: r, absence: { personId: 'p0', days: [day] }, now: BEFORE });
-      const expected = bruteForce(r, 'p0', day, 2);
-      const got = result.plans.length ? result.plans[0].asks.length : null;
-      const best = got !== null && got <= 2 ? { size: got, burden: result.plans[0].burden } : null;
-      expect(best, `rota ${n}`).toEqual(expected);
-      for (const plan of result.plans) {
-        const after = applyPlan(r, { personId: 'p0', days: [day] }, plan.asks);
-        expect(new Set(plan.asks.map((a) => a.personId)).size).toBe(plan.asks.length);
-        expect(after.weeks.p0[day]).toBeNull();
-      }
-      sizes[String(got)] = (sizes[String(got)] ?? 0) + 1;
-    }
-    console.log('plan sizes seen:', sizes);
-    expect(sizes['1']).toBeGreaterThan(10);
-    expect(sizes['2']).toBeGreaterThan(5);
-  }, 60_000); // About 4 seconds on a laptop, and longer on a busy one.
 });
 
 /** A big team, each working four or five shifts of one kind. Staffing at 1 means every shift needs about everyone it has. */

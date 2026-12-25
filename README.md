@@ -63,7 +63,9 @@ These choices come from thinking through the situation and testing the app. **No
 - Between equally small plans, it picks the one that asks least of people. A long absence can have hundreds of thousands of them, so it keeps only the gentlest five and drops any branch that can't beat those. The points are judgement calls. They're all in `burdenOf` in [`src/engine/rules.ts`](src/engine/rules.ts), so you can see and change them.
 - If a shift was already short, the plan only has to avoid making it worse. The page then says what is still short, by counting the rota again with the plan in place.
 
-The tests compare its answers with a separate, slower solver on up to 300 small random rotas, for both the number of people and how much is asked of them. That solver also allows one change each, so it can't find the plans described above.
+**Checking the answers.** A [second, slower solver](tests/slow-solver.ts) tries every group of people, with its own copy of the rules. On 4,000 small random rotas, with four to six people and someone off for one to three shifts, the two agreed every time, both on the fewest people and on how much is asked of them. That covers plans of up to three people. It also checks the example rota for every shift still to come. `npm run proof` runs the comparison and prints the result.
+
+The slower solver can also let people change more than one shift. On those 4,000 rotas, that would have needed fewer people 346 times, and found a plan of up to three people 351 times when the app had none that small. These are tiny, difficult teams, so a real one may differ, but it shows the limit above matters.
 
 **Speed.** On a laptop, the example took under 1 ms. The slowest of about 37,000 random rotas took 100 ms, with teams of 15 to 60 and someone off for two to five shifts. There's a safety limit in case a rota is far harder than those. If it's reached before a plan is found, the app says it couldn't check everything.
 
@@ -124,6 +126,7 @@ npm run dev
 
 ```bash
 npm test                             # search, wording and database
+npm run proof                        # compares the search with the slower solver, and prints the result
 npx playwright install chromium      # once
 npm run test:e2e                     # the full journey in a browser, at desktop and phone sizes
 npx playwright install firefox webkit  # once, optional

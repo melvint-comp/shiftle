@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { sampleRota } from '../src/engine/sample';
 import { applyPlan, repair } from '../src/engine/solve';
-import type { Person, Rota } from '../src/engine/types';
-import { FRIDAY_EVENING, TWO_SHIFTS, idOf, pasted } from './fixtures';
-import { allowed, slowSolve } from './slow-solver';
+import type { Person, Plan, Rota } from '../src/engine/types';
+import { type Answer, allowed, slowSolve } from './slow-solver';
 
-// `npm run proof` runs only this file, and prints how many answers were compared and how many disagreed.
+// `npm run proof` runs this file and proof-example.test.ts, and prints how many answers were compared and how many disagreed.
 
 const HOW_MANY = 4000;
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -41,20 +39,28 @@ describe('the app and the slower solver', () => {
     const wrong: { case: number; size: number; problem: string; rota: Rota; days: number[]; now: number }[] = [];
     const seen: Record<string, number> = {};
     const off: Record<number, number> = {};
-    let fewer = 0, onlyFreer = 0;
+    let fewer = 0, onlyFreer = 0, both = 0;
     for (let n = 0; n < HOW_MANY; n++) {
       const { rota, days, now } = rotas.next().value as { rota: Rota; days: number[]; now: number };
       const absence = { personId: 'p0', days };
       const fail = (problem: string) => wrong.push({ case: n, size: rota.people.length * 10 + days.length, problem, rota, days, now });
-      const { plans } = repair({ rota, absence, now });
-      const app = plans.length && plans[0].asks.length <= 3 ? { size: plans[0].asks.length, burden: plans[0].burden } : null;
+      const { plans, spread, proven } = repair({ rota, absence, now });
+      const best = (list: Plan[]) => (list.length && list[0].asks.length <= 3 ? { size: list[0].asks.length, burden: list[0].burden } : null);
+      const app = best(plans);
+      const appOne = best(spread.length || plans.some((p) => p.asks.some((a) => a.more)) ? spread : plans);
       const one = slowSolve({ rota, absence, now }, 'one', 3);
-      const any = slowSolve({ rota, absence, now }, 'any', one ? one.size : 3);
+      const any = slowSolve({ rota, absence, now }, 'any', 3);
+      const same = (a: Pick<Answer, 'size' | 'burden'> | null, b: Answer | null, what: string) => {
+        if (a?.size !== b?.size || a?.burden !== b?.burden) fail(`${what}: the app says ${JSON.stringify(a)}, the slower solver ${JSON.stringify(b && { size: b.size, burden: b.burden })}`);
+      };
 
-      if (app?.size !== one?.size || app?.burden !== one?.burden) {
-        fail(`the app says ${JSON.stringify(app)}, the slower solver ${JSON.stringify(one && { size: one.size, burden: one.burden })}`);
-      }
-      for (const plan of plans) {
+      if (!proven) fail('the app stopped before it had checked everything');
+      // The headline claim: nobody could do it with fewer people, whatever changes they made.
+      if (app?.size !== any?.size) fail(`fewest people: the app says ${app?.size}, the slower solver ${any?.size}`);
+      same(appOne, one, 'one change each');
+      if (any && any.size !== one?.size) same(app, any, 'several changes');
+      if (spread.length) both++;
+      for (const plan of [...plans, ...spread]) {
         const after = applyPlan(rota, absence, plan.asks);
         const ids = plan.asks.map((a) => a.personId);
         if (new Set(ids).size !== ids.length) fail('someone is asked twice');
@@ -62,7 +68,6 @@ describe('the app and the slower solver', () => {
           if (p.id !== 'p0' && !allowed(rota, p, rota.weeks[p.id], after.weeks[p.id], now)) fail(`${p.id}'s new week breaks a rule`);
         }
       }
-      if (one && (!any || any.size > one.size)) fail('the freer search missed a plan that the stricter one found');
       if (one && any && any.size < one.size) fewer++;
       if (!one && any) onlyFreer++;
       const size = app ? String(app.size) : 'none up to 3';
@@ -72,62 +77,12 @@ describe('the app and the slower solver', () => {
     console.log([
       `Compared: ${HOW_MANY}. Disagreed: ${wrong.length}.`,
       `People asked: ${JSON.stringify(seen)}. Shifts missed: ${JSON.stringify(off)}.`,
-      `If people could change more than one shift, ${fewer} would need fewer people, and ${onlyFreer} more would have a plan of up to 3.`,
+      `Letting people change several shifts needed fewer people ${fewer} times, and found a plan of up to 3 people ${onlyFreer} times when one change each could not.`,
+      `Both choices were offered ${both} times.`,
     ].join('\n'));
     if (wrong.length) console.log('Smallest one that disagrees:', JSON.stringify(wrong.sort((a, b) => a.size - b.size)[0]));
     expect(wrong.map((w) => `rota ${w.case}: ${w.problem}`)).toEqual([]);
     for (const size of ['1', '2', '3']) expect(seen[size], `rotas that need ${size}`).toBeGreaterThan(100);
     for (const shifts of [1, 2, 3]) expect(off[shifts], `rotas with ${shifts} shifts missed`).toBeGreaterThan(500);
   }, 120_000);
-});
-
-describe('the example rota, on Friday at 18:40', () => {
-  const rota = sampleRota();
-  const now = FRIDAY_EVENING;
-  const pairs = ['grace+hana', 'grace+kofi', 'hana+owen', 'kofi+owen'];
-  const names = (groups: string[][]) => groups.map((g) => [...g].sort().join('+')).sort();
-
-  /** The answers a separate search gave before this file was written. */
-  const expected = (id: string, day: number): string[] => {
-    if ((id === 'kofi' || id === 'hana') && day === 4) return ['grace', 'owen'];
-    if (id === 'grace') return ['hana+owen', 'kofi+owen'];
-    if (id === 'owen') return ['grace+hana', 'grace+kofi'];
-    return pairs;
-  };
-  const upcoming = rota.people.flatMap((p) => rota.weeks[p.id].flatMap((s, day) =>
-    (s && day * 1440 + rota.shifts.find((x) => x.id === s)!.start > now ? [[p.id, day] as const] : [])));
-
-  const check = (personId: string, days: number[], want: string[], declined: string[] = []) => {
-    const input = { rota, absence: { personId, days }, now, declined };
-    for (const freedom of ['one', 'any'] as const) {
-      expect(names(slowSolve(input, freedom, 4)?.groups ?? []), `${freedom} change`).toEqual(want);
-    }
-    const { plans, complete } = repair(input);
-    expect(complete).toBe(true);
-    const app = new Set(names(plans.map((p) => p.asks.map((a) => a.personId))));
-    expect(app.size > 0).toBe(want.length > 0);
-    for (const group of app) expect(want).toContain(group);
-  };
-
-  it.each(upcoming)('%s off on day %i', (id, day) => check(id, [day], expected(id, day)));
-  it('Dana off on Saturday and Sunday', () => check('dana', [5, 6], ['grace+hana+kofi+owen']));
-  it('Dana off on Saturday, after Grace and Owen say no', () => check('dana', [5], [], ['grace', 'owen']));
-});
-
-describe('where one person could take both shifts', () => {
-  const people = (text: string) => {
-    const rota = pasted(text);
-    const input = { rota, absence: { personId: idOf(rota, 'Alex'), days: [5, 6] }, now: FRIDAY_EVENING };
-    return {
-      app: repair(input).plans[0]?.asks.length ?? null,
-      one: slowSolve(input, 'one', 4)?.size ?? null,
-      any: slowSolve(input, 'any', 4)?.size ?? null,
-    };
-  };
-  it('the app asks two people, though one could do it with two changes', () => {
-    expect(people(TWO_SHIFTS)).toEqual({ app: 2, one: 2, any: 1 });
-  });
-  it('the app finds nothing when that one person is the only one left', () => {
-    expect(people(TWO_SHIFTS.split('\n').slice(0, 2).join('\n'))).toEqual({ app: null, one: null, any: 1 });
-  });
 });

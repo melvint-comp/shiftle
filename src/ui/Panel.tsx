@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addAsks, confirmRequest, createRequest, linksAvailable, requestStatus, standDownRequest, withdrawAsks } from '../backend/asks';
-import { DAY_NAMES, burdenOf, slotName, slotStart, weekAfter } from '../engine/rules';
+import { DAY_NAMES, burdenOf, gains, gives, slotName, slotStart, weekAfter } from '../engine/rules';
 import { askKey, whyNotAlone } from '../engine/solve';
-import type { Ask, RepairResult, Rota } from '../engine/types';
-import { COUNT, type Ending, coverSentence, leavingShort, minimumSentence } from '../cover';
-import { type Case, strandedAsks, underWay } from '../store';
-import { askMessage, firstName, listNames, longSlot, nameOf } from '../words';
+import type { Ask, RepairResult, Rota, Slot } from '../engine/types';
+import { COUNT, type Ending, coverSentence, leavingShort, minimumSentence, tradeOff } from '../cover';
+import { type Case, askedBefore, offered, strandedAsks, underWay } from '../store';
+import { askMessage, firstName, linkLabel, listNames, nameOf } from '../words';
 import { Message } from './Message';
 
 interface Props {
@@ -23,7 +23,9 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function Panel({ rota, now, open, result, update, onEnd }: Props) {
   const { absence, accepted, out, contacted, links, manage } = open;
-  const pending = result.plans[open.choice]?.asks ?? [];
+  const plans = offered(open, result);
+  const plan = plans[open.choice];
+  const pending = plan?.asks ?? [];
   const who = nameOf(rota, absence.personId);
   const heading = useRef<HTMLHeadingElement>(null);
   const [linkState, setLinkState] = useState<'idle' | 'working' | 'failed'>('idle');
@@ -148,14 +150,17 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
     };
   }, [watching, collect]);
 
-  const unlinked = pending.filter((a) => !links[askKey(a)]);
+  const labels = (a: Ask) => ({ to: linkLabel(rota, gains(a)), from: a.from ? linkLabel(rota, gives(a)) : '' });
+  // A very long list of shifts doesn't fit on a link, so that message goes without one.
+  const fits = (a: Ask) => labels(a).to !== null && labels(a).from !== null;
+  const unlinked = pending.filter((a) => !links[askKey(a)] && fits(a));
   const makeLinks = async () => {
     setLinkState('working');
     try {
       const refs = unlinked.map((a) => ({ key: askKey(a), ask: a, ref: crypto.randomUUID().slice(0, 13) }));
       const asks = refs.map(({ ask, ref }) => ({
-        ref, first_name: firstName(nameOf(rota, ask.personId)), to_label: longSlot(rota, ask.to),
-        ...(ask.from && { from_label: longSlot(rota, ask.from) }),
+        ref, first_name: firstName(nameOf(rota, ask.personId)), to_label: labels(ask).to!,
+        ...(ask.from && { from_label: labels(ask).from! }),
       }));
       // Links last 3 days. If the earlier ones have run out, start afresh.
       const status = manage ? await requestStatus(manage) : null;
@@ -220,10 +225,12 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
   const cover = stuck ? null : coverSentence(rota, absence, live, now);
   let lead: string;
   if (!result.complete) lead = 'This rota is too big to check completely, so there may be a plan it missed.';
-  else if (stuck) lead = `${minimumSentence(0, agreed)} You may need cover from outside the team.`;
+  else if (stuck) lead = `${minimumSentence(0, agreed, result.proven)} You may need cover from outside the team.`;
   else if (done) lead = cover!.full ? `With ${listNames(agreed)} helping, ${cover!.text}` : cover!.text;
-  else if (pending.length > 1) lead = minimumSentence(pending.length, agreed) + (cover!.full ? '' : ` ${cover!.text}`);
+  else if (pending.length > 1 && plans === result.plans) lead = minimumSentence(pending.length, agreed, result.proven) + (cover!.full ? '' : ` ${cover!.text}`);
   else lead = cover!.full ? `If they say yes, ${cover!.text}` : cover!.text;
+  const linked = pending.some((a) => links[askKey(a)]);
+  const choice = plan && !done && !linked ? tradeOff(rota, result, plan) : null;
   const endings = stuck && accepted.length ? leavingShort(rota, absence, accepted) : [];
 
   return (
@@ -254,13 +261,20 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
         </fieldset>
       )}
 
+      {choice && (
+        <div className="trade">
+          <p>{choice.text}</p>
+          <button type="button" className="plain" onClick={() => { update((c) => ({ ...c, spread: !c.spread, choice: 0 })); toHeading(); }}>{choice.other}</button>
+        </div>
+      )}
+
       {linksAvailable && unlinked.length > 0 && (
         <div className="links">
           <button type="button" className="main" disabled={linkState === 'working'} onClick={makeLinks}>
             {linkState === 'working' ? 'Adding links' : unlinked.length === 1 ? 'Add a yes or no link' : 'Add yes or no links'}
           </button>
           <p className="note">
-            Optional. People tap to answer and it shows up here. This sends a first name, "{rota.place}" and the shift to our server, and nothing else. Links stop working after 3 days.
+            Optional. People tap to answer and it shows up here. This sends a first name, "{rota.place}" and the shifts involved to our server, and nothing else. Links stop working after 3 days.
           </p>
           {linkState === 'failed' && <p className="warn" role="alert">Links aren't working right now. Send the messages as they are, and mark each answer here.</p>}
         </div>
@@ -289,7 +303,7 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
                   {capital(listNames(burdenOf(rota, person, week, a, now).map((i) => i.why)))}. That makes {weekAfter(rota, person, week, a)}.
                 </p>
                 <Message
-                  to={person.name} text={askMessage(rota, a, several, link && linkFor(link.token))}
+                  to={person.name} text={askMessage(rota, a, several, link && linkFor(link.token), askedBefore(open, a))}
                   onUsed={() => update((c) => ({ ...c, contacted: { ...c.contacted, [key]: a } }))}
                 />
                 {link && (
@@ -342,11 +356,11 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
         </ul>
       )}
 
-      {result.plans.length > 1 && !done && !pending.some((a) => links[askKey(a)]) && (
+      {plans.length > 1 && !done && !linked && (
         <div className="others">
           <h3>Or, just as few</h3>
           <ul>
-            {result.plans.map((p, i) => i !== open.choice && (
+            {plans.map((p, i) => i !== open.choice && (
               <li key={p.asks.map(askKey).join()}>
                 <button type="button" className="plain" onClick={() => { update((c) => ({ ...c, choice: i })); toHeading(); }}>
                   Ask {listNames(p.asks.map((a) => nameOf(rota, a.personId)))}
@@ -359,7 +373,7 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
 
       {!done && reasons.length > 0 && (
         <details className="why" open={stuck || undefined}>
-          <summary>{pending.length === 1 ? 'Why not someone else?' : "Why isn't one person changing one shift enough?"}</summary>
+          <summary>{result.plans[0]?.asks.length === 1 ? 'Why not someone else?' : result.proven ? "Why isn't one person enough?" : "Why isn't one person changing one shift enough?"}</summary>
           <dl>
             {reasons.map((r) => (
               <div key={r.personId}>
@@ -376,6 +390,10 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
 }
 
 function describe(rota: Rota, ask: Ask): string {
+  if (ask.more) {
+    const names = (slots: Slot[]) => listNames(slots.map((s) => slotName(rota, s)));
+    return `Work ${names(gains(ask))}.${ask.from ? ` Give up ${names(gives(ask))}.` : ''}`;
+  }
   if (!ask.from) return `Work ${slotName(rota, ask.to)}.`;
   if (ask.from.day === ask.to.day) return `Move from ${slotName(rota, ask.from)} to the ${slotName(rota, ask.to).slice(DAY_NAMES[ask.to.day].length + 1)}.`;
   return `Swap ${slotName(rota, ask.from)} for ${slotName(rota, ask.to)}.`;

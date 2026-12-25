@@ -41,9 +41,9 @@ test('a first visitor fixes the example, tells people, and it survives a reload'
   await page.goto('/');
   await shot(page, '1-home');
   await begin(page);
-  await expect(page.getByText('If each person changes one shift, the fewest is two people.')).toBeVisible();
+  await expect(page.getByText('The fewest it takes is two people.')).toBeVisible();
   await expect(page.getByText('That makes 38 of 40 hours this week, with 3 days in a row.')).toBeVisible();
-  await page.getByText("Why isn't one person changing one shift enough?").click();
+  await page.getByText("Why isn't one person enough?").click();
   await shot(page, '2-plan');
   await settle(page);
   await page.reload();
@@ -59,7 +59,7 @@ const screens: Record<string, (page: Page) => Promise<unknown>> = {
   'the example': (page) => page.goto('/'),
   'the plan': async (page) => {
     await begin(page);
-    await page.getByText("Why isn't one person changing one shift enough?").click();
+    await page.getByText("Why isn't one person enough?").click();
     await button(page, "Don't ask Grace this time").click();
   },
   'telling people': async (page) => { await begin(page); await settle(page); },
@@ -99,21 +99,55 @@ test('shifts that stay short are never called covered', async ({ page }) => {
   await checkAccess(page);
 });
 
-test('the fewest people is only claimed for one change each', async ({ page }) => {
+test('one person can take several shifts, or the manager can spread them out', async ({ page, context }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
-  for (const [team, title, lead] of [
-    [TWO_SHIFTS, 'Ask two people', /^If each person changes one shift, the fewest is two people\./],
-    [TWO_SHIFTS.split('\n').slice(0, 2).join('\n'), 'No plan found', /^No plan works with up to four people changing one shift each\./],
-  ] as const) {
-    await pasteRota(page, team);
-    await button(page, 'Done').first().click();
-    await button(page, /^Early, Alex, Saturday/).click();
-    await page.getByLabel('Sunday early').check();
-    await expect(heading(page, title)).toBeVisible();
-    await expect(page.getByText(lead)).toBeVisible();
-    await expect(page.locator('main')).not.toContainText(/can't fix it|Every way of moving|Nobody on the team|Why can't one/);
-    await page.evaluate(() => localStorage.clear());
-  }
+  await pasteRota(page, TWO_SHIFTS);
+  await button(page, 'Done').first().click();
+  await button(page, /^Early, Alex, Saturday/).click();
+  await page.getByLabel('Sunday early').check();
+  await expect(heading(page, 'Ask one person')).toBeVisible();
+  await expect(page.getByText('This asks Bea to change more than one shift. You could spread it out instead.')).toBeVisible();
+  await expect(page.getByText('Work Saturday early and Sunday early.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Why not someone else?')).toHaveCount(0); // Chidi could too, and is offered below.
+  await expect(button(page, 'Ask Chidi')).toBeVisible();
+  await checkAccess(page);
+  await shot(page, '8-both-shifts');
+
+  await button(page, 'Ask Bea and Chidi for one shift each').click();
+  await expect(heading(page, 'Ask two people')).toBeFocused();
+  await expect(page.getByText('This asks for one shift each. Bea could do it alone, by changing more than one shift.')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/fewest it takes|enough\?/);
+  await shot(page, '8-spread-out');
+  await button(page, 'Ask only Bea').click();
+  await expect(heading(page, 'Ask one person')).toBeFocused();
+
+  await button(page, 'Add a yes or no link').click();
+  const phone = await context.newPage();
+  await phone.goto((await page.getByRole('link', { name: 'See what Bea sees' }).getAttribute('href'))!);
+  await expect(phone.getByText('Sat 26 Dec early 07:00 to 15:00 and Sun 27 Dec early 07:00 to 15:00')).toBeVisible();
+  await shot(phone, '8-reply');
+  await button(phone, 'Yes, I can').click();
+  await expect(heading(page, 'Everyone said yes')).toBeVisible();
+  await button(page, 'Update the rota').click();
+  await expect(button(page, /^Early, Bea, Saturday/)).toBeVisible();
+  await expect(button(page, /^Early, Bea, Sunday/)).toBeVisible();
+  await phone.reload();
+  await expect(heading(phone, "It's confirmed. Thank you.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('someone asked for one shift is told when the request changes', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, TWO_SHIFTS);
+  await button(page, 'Done').first().click();
+  await button(page, /^Early, Alex, Saturday/).click();
+  await page.getByLabel('Sunday early').check();
+  await button(page, 'Ask Bea and Chidi for one shift each').click();
+  await button(page, 'Copy message to Chidi').click();
+  await button(page, 'Bea said no').click();
+  await expect(heading(page, 'Ask one person')).toBeVisible();
+  await expect(page.getByText(/This replaces my last message\. Could you work Saturday/)).toBeVisible();
+  await expect(page.getByText(/You won't need/)).toHaveCount(0);
 });
 
 for (const keep of [false, true]) test(`a dead end names the shift that is left short: ${keep ? 'keeping the swap' : 'changing nobody'}`, async ({ page, context }) => {

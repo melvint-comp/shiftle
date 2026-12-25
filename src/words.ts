@@ -1,4 +1,4 @@
-import { DAY, DAY_NAMES, isNight, shiftOf } from './engine/rules';
+import { DAY, DAY_NAMES, gains, gives, isNight, shiftOf } from './engine/rules';
 import type { Ask, Rota, Slot } from './engine/types';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -37,21 +37,43 @@ export function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** The request. It never says who is off, and always says that no is fine. */
-export function askMessage(rota: Rota, ask: Ask, others: boolean, link?: string): string {
-  const swap = ask.from ? ` instead of ${longSlot(rota, ask.from)}` : '';
+const longSlots = (rota: Rota, slots: Slot[]) => listNames(slots.map((s) => longSlot(rota, s)));
+
+/** The database keeps at most this much for each side of a request. */
+const LABEL_LIMIT = 80;
+
+/**
+ * Those shifts in as much detail as a link can hold: "Saturday 26 December, early (07:00 to 15:00)" for one, and
+ * shorter for several. Null if even the shortest doesn't fit, and then the message goes without a link.
+ */
+export function linkLabel(rota: Rota, slots: Slot[]): string | null {
+  const brief = (slot: Slot, times: (start: string, end: string) => string) => {
+    const s = shiftOf(rota, slot.shiftId);
+    return `${DAY_NAMES[slot.day].slice(0, 3)} ${shortDate(rota, slot.day)} ${s.name.toLowerCase()}${times(clock(s.start), clock(s.end))}`;
+  };
+  return [
+    longSlots(rota, slots),
+    listNames(slots.map((s) => brief(s, (start, end) => ` ${start} to ${end}`))),
+    listNames(slots.map((s) => brief(s, (start) => ` ${start}`))),
+    listNames(slots.map((s) => brief(s, () => ''))),
+  ].find((label) => label.length <= LABEL_LIMIT) ?? null;
+}
+
+/** The request. It never says who is off, and always says that no is fine. `again` is for someone already asked for something else. */
+export function askMessage(rota: Rota, ask: Ask, others: boolean, link?: string, again = false): string {
+  const swap = ask.from ? ` instead of ${longSlots(rota, gives(ask))}` : '';
   const wait = others || ask.from ? " Please keep to your usual shifts until I confirm." : '';
   const reply = link ? `Tap to say yes or no: ${link}` : 'Could you let me know either way?';
-  return `Hi ${firstName(nameOf(rota, ask.personId))}, it's ${rota.place}. Could you work ${longSlot(rota, ask.to)}${swap}? It's fine to say no.${wait}\n${reply}`;
+  return `Hi ${firstName(nameOf(rota, ask.personId))}, it's ${rota.place}. ${again ? 'This replaces my last message. ' : ''}Could you work ${longSlots(rota, gains(ask))}${swap}? It's fine to say no.${wait}\n${reply}`;
 }
 
 export function confirmMessage(rota: Rota, ask: Ask): string {
-  const off = ask.from ? ` You're no longer working ${longSlot(rota, ask.from)}.` : '';
-  return `Thank you, ${firstName(nameOf(rota, ask.personId))}. It's confirmed: you're working ${longSlot(rota, ask.to)}.${off}`;
+  const off = ask.from ? ` You're no longer working ${longSlots(rota, gives(ask))}.` : '';
+  return `Thank you, ${firstName(nameOf(rota, ask.personId))}. It's confirmed: you're working ${longSlots(rota, gains(ask))}.${off}`;
 }
 
-export const notNeededMessage = (name: string) =>
-  `Hi ${firstName(name)}, you're not needed for the shift I messaged you about, so please keep to your usual shifts. Thanks for considering it.`;
+export const notNeededMessage = (name: string, several = false) =>
+  `Hi ${firstName(name)}, you're not needed for the ${several ? 'shifts' : 'shift'} I messaged you about, so please keep to your usual shifts. Thanks for considering it.`;
 
 /** Minutes from the rota's Monday 00:00. */
 export function nowIn(rota: Rota, date = new Date()): number {

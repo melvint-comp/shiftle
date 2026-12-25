@@ -160,6 +160,7 @@ select.strip option { background: #fff; color: var(--ink); }
 blockquote { background: var(--bubble); border-radius: 14px 14px 14px 3px; padding: 11px 15px; white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
 .answers > * { flex: 1 1 0; white-space: nowrap; padding-inline: 8px; }
 .links { display: grid; gap: 8px; }
+.trade { display: grid; gap: 4px; justify-items: start; }
 .endings { display: grid; gap: 10px; }
 .endings h3 { font-size: 1rem; }
 .endings p { margin-top: -6px; }

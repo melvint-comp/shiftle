@@ -12,7 +12,7 @@ Bea	L	l	Sick	A/L	N	N
 Chidi	E	L	N	X	Holiday	E	E
 Dee		E	E	E	E		`;
 
-/** Bea or Chidi could take both of Alex's shifts, but the app only looks at one change each. */
+/** Bea or Chidi could take both of Alex's shifts, or each could take one. */
 export const TWO_SHIFTS = `Alex						E	E
 Bea							
 Chidi							`;

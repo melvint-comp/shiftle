@@ -1,12 +1,15 @@
 import { sampleRota } from './engine/sample';
 import { askKey } from './engine/solve';
-import type { Absence, Ask, Rota } from './engine/types';
+import type { Absence, Ask, Plan, RepairResult, Rota } from './engine/types';
 import { confirmMessage, nameOf, notNeededMessage } from './words';
 
 /** One absence being sorted out. The plan itself is always recalculated, never stored. */
 export interface Case {
   absence: Absence;
+  /** Which of `offered` is showing. */
   choice: number;
+  /** The manager would rather ask more people for one shift each than fewer people for several. */
+  spread?: boolean;
   accepted: Ask[];
   /** People out of the running, and whether they said no or the manager chose not to ask. */
   out: Record<string, 'no' | 'skip'>;
@@ -38,6 +41,10 @@ export const newCase = (absence: Absence): Case => ({
   absence, choice: 0, accepted: [], out: {}, contacted: {}, links: {},
 });
 
+/** The plans to choose between: as few people as possible, or more people with one change each if the manager prefers that. */
+export const offered = (c: Case, result: RepairResult): Plan[] =>
+  (c.spread && result.spread.length ? result.spread : result.plans);
+
 /** True once somebody may have heard about it, so it shouldn't be dropped without a word. */
 export const underWay = (c: Case) =>
   c.accepted.length + Object.keys(c.contacted).length + Object.keys(c.links).length > 0;
@@ -50,15 +57,19 @@ export function notesFor(rota: Rota, c: Case, working: Ask[]): Closing['notes'] 
     ...working.map((a) => ({ name: nameOf(rota, a.personId), text: confirmMessage(rota, a) })),
     ...[...told.keys()]
       .filter((id) => !helping.has(id) && c.out[id] !== 'no')
-      .map((id) => ({ name: nameOf(rota, id), text: notNeededMessage(nameOf(rota, id)) })),
+      .map((id) => ({ name: nameOf(rota, id), text: notNeededMessage(nameOf(rota, id), Boolean(told.get(id)!.more)) })),
   ];
 }
 
-/** Asks someone may have seen that the current plan no longer includes. */
+/** People who were messaged but aren't in the plan any more. */
 export function strandedAsks(c: Case, live: Ask[]): Ask[] {
-  const keys = new Set(live.map(askKey));
-  return Object.values(c.contacted).filter((a) => !keys.has(askKey(a)) && c.out[a.personId] !== 'no');
+  const ids = new Set(live.map((a) => a.personId));
+  return Object.values(c.contacted).filter((a) => !ids.has(a.personId) && c.out[a.personId] !== 'no');
 }
+
+/** Whether this person has already been messaged about something different. */
+export const askedBefore = (c: Case, ask: Ask) =>
+  Object.values(c.contacted).some((a) => a.personId === ask.personId && askKey(a) !== askKey(ask));
 
 function looksRight(value: unknown): value is Saved {
   const rota = (value as Saved | null)?.rota;

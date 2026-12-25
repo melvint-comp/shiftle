@@ -4,7 +4,7 @@ import { SAMPLE_ABSENCE, sampleRota } from '../engine/sample';
 import { applyPlan, existingShortfalls, gapsAfter, repair } from '../engine/solve';
 import type { Ask, Rota } from '../engine/types';
 import { scrolling } from '../look';
-import { type Case, load, newCase, notesFor, save, underWay } from '../store';
+import { type Case, load, newCase, notesFor, offered, save, underWay } from '../store';
 import { clock, listNames, nameOf, nowIn } from '../words';
 import { Board } from './Board';
 import { Closing } from './Closing';
@@ -48,7 +48,7 @@ export function App() {
     return repair({ rota, absence, now, accepted, declined: Object.keys(out), prefer });
   }, [rota, open, now]);
   const asks = useMemo(
-    () => (open && result ? [...open.accepted, ...(result.plans[open.choice]?.asks ?? [])] : []),
+    () => (open && result ? [...open.accepted, ...(offered(open, result)[open.choice]?.asks ?? [])] : []),
     [open, result],
   );
   const short = useMemo(() => existingShortfalls(rota), [rota]);

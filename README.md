@@ -20,7 +20,7 @@ Absences take real time. In a general workforce survey cited by [researchers at 
 
 ## What It Does
 
-1. **Tap the shift that needs cover.** You get the plan that asks the fewest people if each of them changes one shift, drawn on the rota. That includes chains, where one person's swap opens a gap that somebody else fills.
+1. **Tap the shift that needs cover.** You get the plan that asks the fewest people, drawn on the rota. If that means one person taking several shifts, you can spread them out over more people instead. That includes chains, where one person's swap opens a gap that somebody else fills.
 2. **See what it means for them.** Each request shows its cost, such as "takes on a night" or "38 of 40 hours this week, with 3 days in a row". Everyone else has a reason beside their name, such as "Only 9h rest after Friday late".
 3. **Send the message.** It's already written. You can add a private link so the person can tap yes or no.
 4. **Someone says no, or doesn't answer?** The plan changes around them. It keeps every yes you already have. If there's no plan left, you choose which shift is left short, and the app names it.
@@ -56,18 +56,19 @@ These choices come from thinking through the situation and testing the app. **No
 
 ## How It Finds the Smallest Plan
 
-[`src/engine/solve.ts`](src/engine/solve.ts) checks every possible one-person plan, then every two-person plan, up to four people. Each person in a plan changes one shift, and the first size that works is the smallest of that kind. There's no AI in the app.
+[`src/engine/solve.ts`](src/engine/solve.ts) checks every possible one-person plan, then every two-person plan, up to four people, with each person changing one shift. Then [`src/engine/wider.ts`](src/engine/wider.ts) checks whether fewer people could do it by changing several shifts each. There's no AI in the app.
 
 - It works on one empty shift at a time. That misses nothing, because any working plan has to fill that shift somehow.
-- **It can miss a smaller plan.** One person might be able to take two of the absent person's shifts, or give up two of their own. The app doesn't look for that yet, so it only claims the fewest "if each person changes one shift".
+- **Fewer people can mean asking more of someone.** If one person could take two shifts, the app offers that, and also the plan that asks two people for one shift each. You choose.
+- **It says so when it can't finish.** On a very hard rota the second check can run out of time. The app then only claims the fewest "if each person changes one shift".
 - Between equally small plans, it picks the one that asks least of people. A long absence can have hundreds of thousands of them, so it keeps only the gentlest five and drops any branch that can't beat those. The points are judgement calls. They're all in `burdenOf` in [`src/engine/rules.ts`](src/engine/rules.ts), so you can see and change them.
 - If a shift was already short, the plan only has to avoid making it worse. The page then says what is still short, by counting the rota again with the plan in place.
 
-**Checking the answers.** A [second, slower solver](tests/slow-solver.ts) tries every group of people, with its own copy of the rules. On 4,000 small random rotas, with four to six people and someone off for one to three shifts, the two agreed every time, both on the fewest people and on how much is asked of them. That covers plans of up to three people. It also checks the example rota for every shift still to come. `npm run proof` runs the comparison and prints the result.
+**Checking the answers.** A [second, slower solver](tests/slow-solver.ts) tries every group of people, with its own copy of the rules. On 4,000 small random rotas, with four to six people and someone off for one to three shifts, the two agreed every time, both on the fewest people, whatever changes they make, and on how much is asked of them. That covers plans of up to three people. It also checks the example rota for every shift still to come. `npm run proof` runs the comparison and prints the result.
 
-The slower solver can also let people change more than one shift. On those 4,000 rotas, that would have needed fewer people 346 times, and found a plan of up to three people 351 times when the app had none that small. These are tiny, difficult teams, so a real one may differ, but it shows the limit above matters.
+This check found a real mistake. The first version of the app only looked at one change each, but said it had found the fewest people. On those 4,000 rotas, letting people change several shifts needs fewer people 346 times, and finds a plan of up to three people 351 times when one change each can't. These are tiny, difficult teams, so a real one may differ.
 
-**Speed.** On a laptop, the example took under 1 ms. The slowest of about 37,000 random rotas took 100 ms, with teams of 15 to 60 and someone off for two to five shifts. There's a safety limit in case a rota is far harder than those. If it's reached before a plan is found, the app says it couldn't check everything.
+**Speed.** On a laptop, the example took under 10 ms. Of 1,788 random rotas, with teams of 15 to 60 and someone off for two to five shifts, 99% took under 0.4 seconds and the slowest took 0.9. A safety limit keeps the page from freezing. In 53 of those rotas, all of them hard to cover, the second check reached it, and the app claims less.
 
 ## How It's Built
 
@@ -78,7 +79,7 @@ Browser                                    AWS Amplify Gen 3
 │ Saved in this browser        │◄──────────┤ serves the built files       │
 │                              │           │                              │
 │ Reply links (optional)       │   HTTPS   │ Data API                     │
-│  a first name and one change ┼──────────►│  └ Postgres, eight functions │
+│  a first name and the shifts ┼──────────►│  └ Postgres, eight functions │
 └──────────────────────────────┘           └──────────────────────────────┘
 ```
 
@@ -162,7 +163,7 @@ Amplify's Basic plan is $0 a month, and an allowance that runs out pauses instea
 ## Known Limits
 
 - It looks at one Monday to Sunday week, so it can't see a shift worked the Sunday before.
-- Each person works at most one shift a day. A plan involves at most four people, changing one shift each, so a smaller plan may exist when somebody could change two.
+- Each person works at most one shift a day. A plan involves at most four people.
 - There's one key skill per rota.
 - It ignores clock changes, so a night that weekend may be an hour out.
 - It follows the rules you enter. It doesn't know your contracts, your policies or the law.

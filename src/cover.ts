@@ -1,6 +1,6 @@
-import { shiftOf, slotName, slotStart } from './engine/rules';
+import { gives, shiftOf, slotName, slotStart } from './engine/rules';
 import { MAX_ASKS, applyPlan, existingShortfalls, gapsAfter } from './engine/solve';
-import type { Absence, Ask, Gap, Rota } from './engine/types';
+import type { Absence, Ask, Gap, Plan, RepairResult, Rota } from './engine/types';
 import { listNames, nameOf } from './words';
 
 export const COUNT = ['nobody', 'one person', 'two people', 'three people', 'four people'];
@@ -35,17 +35,39 @@ function ownShift(rota: Rota, { slot, people, skilled }: Gap): string {
   return `This puts ${name} back to ${have} ${have === 1 ? 'person' : 'people'}. Your rules ask for ${need}${skill}.`;
 }
 
-/** The search allows one change each and keeps every yes so far, so that is all this claims. `count` is 0 when it found nothing. */
-export function minimumSentence(count: number, agreed: string[]): string {
+/**
+ * How few people it can be done with, claiming only what was checked. `count` is 0 when nothing was found. On a very hard
+ * rota the search may only have finished for one change each, and then `proven` is false and this says so.
+ */
+export function minimumSentence(count: number, agreed: string[], proven: boolean): string {
   const keeping = agreed.length ? `Keeping the yes from ${listNames(agreed)}, ` : '';
   if (!count) {
+    const limit = proven ? '' : ' changing one shift each';
     return keeping
-      ? `${keeping}no plan works with up to ${COUNT[MAX_ASKS].replace(' ', ' more ')} changing one shift each.`
-      : `No plan works with up to ${COUNT[MAX_ASKS]} changing one shift each.`;
+      ? `${keeping}no plan works with up to ${COUNT[MAX_ASKS].replace(' ', ' more ')}${limit}.`
+      : `No plan works with up to ${COUNT[MAX_ASKS]}${limit}.`;
   }
-  return keeping
-    ? `${keeping}the fewest more to ask is ${COUNT[count]}, if each changes one shift.`
-    : `If each person changes one shift, the fewest is ${COUNT[count]}.`;
+  if (keeping) return `${keeping}the fewest more to ask is ${COUNT[count]}${proven ? '' : ', if each changes one shift'}.`;
+  return proven ? `The fewest it takes is ${COUNT[count]}.` : `If each person changes one shift, the fewest is ${COUNT[count]}.`;
+}
+
+/** When fewer people could do it by changing several shifts each, both plans are fair, so say what each one asks. */
+export function tradeOff(rota: Rota, { plans, spread }: RepairResult, showing: Plan): { text: string; other: string } | null {
+  if (!spread.length) return null;
+  const names = (asks: Ask[]) => listNames(asks.map((a) => nameOf(rota, a.personId)));
+  const [few, many] = [plans[0].asks, spread[0].asks];
+  if (!spread.includes(showing)) {
+    return {
+      text: `This asks ${names(showing.asks.filter((a) => a.more))} to change more than one shift. You could spread it out instead.`,
+      other: `Ask ${names(many)} for one shift each`,
+    };
+  }
+  return {
+    text: few.length === 1
+      ? `This asks for one shift each. ${names(few)} could do it alone, by changing more than one shift.`
+      : `This asks for one shift each. ${COUNT[few.length].replace(/^./, (c) => c.toUpperCase())} could do it, if somebody changes more than one shift.`,
+    other: `Ask only ${names(few)}`,
+  };
 }
 
 export interface Ending {
@@ -63,14 +85,15 @@ export function leavingShort(rota: Rota, absence: Absence, accepted: Ask[]): End
   const withThem = gapsAfter(rota, absence, accepted).map((g) => slotName(rota, g.slot));
   const [only] = accepted.length === 1 ? accepted : [];
   const name = only && nameOf(rota, only.personId);
+  const given = only ? gives(only).map((s) => slotName(rota, s)) : [];
 
   const release: Ending = {
     working: [],
-    text: `Leave ${listNames(without)} short, and ${only?.from ? `keep ${name} on ${slotName(rota, only.from)}` : "change nobody's shift"}`,
+    text: `Leave ${listNames(without)} short, and ${given.length ? `keep ${name} on ${listNames(given)}` : "change nobody's shift"}`,
   };
   const moved = withThem.filter((s) => !without.includes(s));
   const how = moved.length === withThem.length ? 'will be short instead' : moved.length ? 'will be short' : 'will still be short';
-  const kept = only ? `${name}'s ${only.from ? 'swap' : 'extra shift'}` : `the changes for ${listNames(accepted.map((a) => nameOf(rota, a.personId)))}`;
+  const kept = only ? `${name}'s ${only.more ? 'changes' : only.from ? 'swap' : 'extra shift'}` : `the changes for ${listNames(accepted.map((a) => nameOf(rota, a.personId)))}`;
   const keep: Ending = { working: accepted, text: `Keep ${kept}. ${listNames(withThem)} ${how}` };
   return moved.length ? [release, keep] : [keep, release];
 }

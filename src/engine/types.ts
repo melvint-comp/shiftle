@@ -54,11 +54,15 @@ export interface Absence {
   days: number[];
 }
 
-/** One person, one change: work `to`, and stop working `from` if it is set. */
+/**
+ * What one person is asked: work `to`, and stop working `from` if it is set. Usually that's all.
+ * `more` holds the rest when they'd change several shifts, so read them all with `gains` and `gives`.
+ */
 export interface Ask {
   personId: string;
   to: Slot;
   from?: Slot;
+  more?: { to: Slot[]; from: Slot[] };
 }
 
 export interface Plan {
@@ -89,6 +93,10 @@ export interface RepairResult {
   gaps: Gap[];
   /** The best few of the smallest size, best first. */
   plans: Plan[];
+  /** When `plans` need somebody to change several shifts: the best few that ask more people for one change each. */
+  spread: Plan[];
+  /** True if every smaller group was ruled out, however many shifts each person changed. */
+  proven: boolean;
   /** False only if the search hit its safety limit, so a plan may have been missed. */
   complete: boolean;
   /** The number of asks in `plans`, or the largest size ruled out when there are none. */

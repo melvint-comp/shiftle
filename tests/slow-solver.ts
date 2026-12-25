@@ -17,11 +17,13 @@ export interface Answer {
   size: number;
   /** Everyone who could be asked together, by id, for every group of that size. */
   groups: string[][];
-  /** The least asked of any group. Only worked out for 'one'. */
+  /** The least asked of any group. For 'any', every change has to be needed, or an extra swap could look gentler than it is. */
   burden: number;
 }
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
+/** Added to a group that works, but only with a change nobody needs. */
+const NEEDLESS = 1_000_000;
 
 /** Whether someone may work `after` instead of `before`. Things that were already true of their week don't count against it. */
 export function allowed(rota: Rota, person: Person, before: Week, after: Week, now: number): boolean {
@@ -68,14 +70,19 @@ function singleChanges(rota: Rota, id: string): { week: Week; ask: Ask }[] {
 }
 
 /** Every different week they could work, leaving out extra shifts that nobody is needed for, since those can't help. */
-function anyChanges(rota: Rota, id: string, needed: (day: number, shiftId: string) => boolean): { week: Week }[] {
+function anyChanges(rota: Rota, id: string, needed: (day: number, shiftId: string) => boolean): { week: Week; ask: Ask }[] {
   const now = rota.weeks[id];
   let weeks: Week[] = [[]];
   for (const day of DAYS) {
     const choices = [...new Set([now[day], null, ...rota.shifts.map((s) => s.id).filter((s) => needed(day, s))])];
     weeks = weeks.flatMap((w) => choices.map((c) => [...w, c]));
   }
-  return weeks.filter((w) => w.some((s, d) => s !== now[d])).map((week) => ({ week }));
+  return weeks.filter((w) => w.some((s, d) => s !== now[d])).flatMap((week) => {
+    const to = DAYS.filter((d) => week[d] && week[d] !== now[d]).map((day) => ({ day, shiftId: week[day]! }));
+    const from = DAYS.filter((d) => now[d] && week[d] !== now[d]).map((day) => ({ day, shiftId: now[day]! }));
+    if (!to.length) return []; // Only giving shifts up can't fill a gap.
+    return [{ week, ask: { personId: id, to: to[0], from: from[0], more: { to: to.slice(1), from: from.slice(1) } } }];
+  });
 }
 
 export function slowSolve(
@@ -102,27 +109,43 @@ export function slowSolve(
   const people = rota.people.filter((p) => p.id !== absence.personId && !p.noAsks && !declined.includes(p.id));
   const options = people.map((p) => {
     const before = rota.weeks[p.id];
-    const changes: { week: Week; ask?: Ask }[] = freedom === 'one'
+    const changes = freedom === 'one'
       ? singleChanges(rota, p.id)
       : anyChanges(rota, p.id, (day, id) => target[at(day, id)] > 0 || target[at(day, id) + 1] > 0);
     return changes.filter((c) => allowed(rota, p, before, c.week, now)).map(({ week, ask }) => {
-      const change = target.map(() => 0);
-      add(p, before, -1, change);
-      add(p, week, 1, change);
-      const moved = change.flatMap((n, i) => (n ? [i, n] : []));
-      return { moved, cost: ask ? burdenOf(rota, p, before, ask, now).reduce((n, i) => n + i.points, 0) : 0 };
+      const difference = (from: Week, to: Week) => {
+        const change = target.map(() => 0);
+        add(p, from, -1, change);
+        add(p, to, 1, change);
+        return change.flatMap((n, i) => (n ? [i, n] : []));
+      };
+      const moved = difference(before, week);
+      // For each day that changes, try leaving it as it was, and try not working it. If a rule allows that and nobody
+      // is left short, the change isn't needed.
+      const undo = freedom === 'one' ? [] : DAYS.filter((d) => week[d] !== before[d])
+        .flatMap((d) => [...new Set([before[d], null])].filter((s) => s !== week[d]).map((s) => week.map((x, i) => (i === d ? s : x))))
+        .filter((w) => allowed(rota, p, before, w, now))
+        .map((w) => difference(week, w));
+      return { moved, undo, cost: burdenOf(rota, p, before, ask, now).reduce((n, i) => n + i.points, 0) };
     });
   });
 
   /** The least this group could be asked for, once each of them has changed their week. Infinity if nothing works. */
+  const chosen: { undo: number[][] }[] = [];
+  const staysCovered = (moved: number[]) => moved.every((n, k) => k % 2 === 1 || spare[n] + moved[k + 1] >= 0);
   const lightest = (group: number[], i: number): number => {
-    if (i === group.length) return spare.every((n) => n >= 0) ? 0 : Infinity;
+    if (i === group.length) {
+      if (!spare.every((n) => n >= 0)) return Infinity;
+      return chosen.some((o) => o.undo.some(staysCovered)) ? NEEDLESS : 0;
+    }
     let best = Infinity;
-    for (const { moved, cost } of options[group[i]]) {
+    for (const option of options[group[i]]) {
+      const { moved, cost } = option;
+      chosen.push(option);
       for (let k = 0; k < moved.length; k += 2) spare[moved[k]] += moved[k + 1];
       best = Math.min(best, cost + lightest(group, i + 1));
       for (let k = 0; k < moved.length; k += 2) spare[moved[k]] -= moved[k + 1];
-      if (freedom === 'any' && best === 0) return 0;
+      chosen.pop();
     }
     return best;
   };

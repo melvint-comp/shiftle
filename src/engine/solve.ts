@@ -1,5 +1,6 @@
-import { applyAsk, brokenRules, burdenOf, slotKey, slotName, slotStart } from './rules';
+import { applyAsk, brokenRules, burdenOf, gains, gives, slotKey, slotName, slotStart } from './rules';
 import type { Absence, Ask, Gap, Person, Plan, RepairInput, RepairResult, Rota, Slot, Week, WhyNot } from './types';
+import { type Position, widerPlans } from './wider';
 
 export const MAX_ASKS = 4;
 /** How many equally small plans to offer. */
@@ -77,6 +78,17 @@ function gapsIn({ cover, target, slots }: Pick<Situation, 'cover' | 'target' | '
   return gaps;
 }
 
+/** How far each shift is above (or, if negative, below) what it must keep. */
+function roomIn({ cover, target, slots }: Situation) {
+  const spare = (of: keyof Cover) => slots.map((slot) => cover.get(slotKey(slot))![of] - target.get(slotKey(slot))![of]);
+  return { people: spare('people'), skilled: spare('skilled') };
+}
+
+const startOf = ({ rota, now, prefer }: RepairInput, situation: Situation): Position => ({
+  rota, now, slots: situation.slots, weeks: situation.weeks, askable: situation.askable, ...roomIn(situation),
+  prefer: new Set(prefer), keyOf: askKey,
+});
+
 /** Every single change that would put this person on `slot`, allowed or not. */
 function changesInto(week: Week, personId: string, slot: Slot): Ask[] {
   const held = week[slot.day];
@@ -94,7 +106,7 @@ function move(cover: Coverage, person: Person, ask: Ask, direction: 1 | -1) {
   if (ask.from) count(cover, ask.from, person, direction === 1 ? -1 : 1);
 }
 
-export const askKey = (a: Ask) => `${a.personId}>${slotKey(a.to)}<${a.from ? slotKey(a.from) : ''}`;
+export const askKey = (a: Ask) => `${a.personId}>${gains(a).map(slotKey).join('+')}<${gives(a).map(slotKey).join('+')}`;
 const planKey = (asks: Ask[]) => asks.map(askKey).sort().join('|');
 
 interface Option {
@@ -108,11 +120,14 @@ interface Option {
 }
 
 /**
- * Finds a plan that asks the fewest people, where each person makes one change, and the gentlest few of that size.
+ * Finds a plan that asks the fewest people, and the gentlest few of that size.
  *
- * It rules out every 1-person plan, then every 2-person plan, and so on, so the first size that
- * works is the smallest, as long as nobody makes a second change. Always working on one unfilled shift loses nothing: in any plan that
- * works, somebody has to fill it.
+ * First it looks at plans where each person makes one change, which is the least anyone can be asked. It rules out every
+ * 1-person plan, then every 2-person plan, and so on. Always working on one unfilled shift loses nothing: in any plan
+ * that works, somebody has to fill it.
+ *
+ * Then `widerPlans` checks whether fewer people could do it by changing several shifts. If so, both kinds are returned,
+ * because one person taking two shifts is a bigger thing to ask, and the choice is the manager's.
  *
  * A long absence can have hundreds of thousands of equally small plans. Only the gentlest
  * MAX_PLANS are kept, and a branch is dropped once it can't be gentler than those.
@@ -120,9 +135,9 @@ interface Option {
 export function repair(input: RepairInput): RepairResult {
   const { rota, now, prefer = [] } = input;
   const situation = situationOf(input);
-  const { cover, target, slots, weeks, askable } = situation;
+  const { slots, weeks, askable } = situation;
   const gaps = gapsIn(situation);
-  if (!gaps.length) return { gaps, plans: [{ asks: [], burden: 0 }], complete: true, searchedTo: 0 };
+  if (!gaps.length) return { gaps, plans: [{ asks: [], burden: 0 }], complete: true, searchedTo: 0, spread: [], proven: true };
 
   // With one change each, a person's options never depend on anyone else's, so work them all out first.
   const position = new Map(slots.map((slot, i) => [slotKey(slot), i]));
@@ -142,9 +157,7 @@ export function repair(input: RepairInput): RepairResult {
   const cheapest = options.map((list) => list[0]?.burden ?? Infinity);
   const cheapestOfAll = Math.min(...cheapest);
 
-  // How far each shift is above (or, if negative, below) what it must keep.
-  const people = slots.map((slot) => cover.get(slotKey(slot))!.people - target.get(slotKey(slot))!.people);
-  const skilled = slots.map((slot) => cover.get(slotKey(slot))!.skilled - target.get(slotKey(slot))!.skilled);
+  const { people, skilled } = roomIn(situation);
   /** The fewest people who could fill this shift: one ask fills at most one place. */
   const missing = (i: number) => Math.max(0, -people[i], -skilled[i]);
   const shift = (o: Option, by: 1 | -1) => {
@@ -239,8 +252,14 @@ export function repair(input: RepairInput): RepairResult {
   }
 
   // Once a size works, every smaller one has been ruled out, even if the limit was reached along the way.
-  return { gaps, plans, complete: plans.length > 0 || steps < MAX_STEPS, searchedTo: size };
+  const complete = plans.length > 0 || steps < MAX_STEPS;
+  const wider = widerPlans(startOf(input, situation), plans.length ? size - 1 : MAX_ASKS, MAX_PLANS);
+  if (!wider.plans.length) return { gaps, plans, spread: [], complete, proven: complete && wider.complete, searchedTo: size };
+  return { gaps, plans: wider.plans, spread: plans, complete: true, proven: true, searchedTo: wider.plans[0].asks.length };
 }
+
+/** Whether this person could fix it all by themselves, if they changed as many shifts as it takes. */
+const couldAlone = (start: Position, person: Person) => widerPlans({ ...start, askable: [person] }, 1, 1).plans.length > 0;
 
 /** For everyone who can't fix the whole problem alone, the reason. */
 export function whyNotAlone(input: RepairInput): WhyNot[] {
@@ -249,6 +268,7 @@ export function whyNotAlone(input: RepairInput): WhyNot[] {
   const { weeks, cover } = situation;
   const gap = gapsIn(situation)[0];
   if (!gap) return [];
+  const start = startOf(input, situation);
 
   const explain = (person: Person): string[] => {
     const week = weeks[person.id];
@@ -257,6 +277,7 @@ export function whyNotAlone(input: RepairInput): WhyNot[] {
     if (week[gap.slot.day] === gap.slot.shiftId) return ['already on this shift'];
     if (person.noAsks) return ['would rather not be asked to cover'];
     if (!gap.people && !person.skilled) return [`not ${rota.skillName}`];
+    if (couldAlone(start, person)) return [];
 
     const asks = changesInto(week, person.id, gap.slot);
     const extraShift = brokenRules(rota, person, week, asks[0], now);

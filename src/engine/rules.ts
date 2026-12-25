@@ -19,16 +19,21 @@ export const slotName = (rota: Rota, slot: Slot) =>
 export const weekHours = (rota: Rota, week: Week) =>
   week.reduce((sum, id) => sum + (id ? hoursOf(shiftOf(rota, id)) : 0), 0);
 
+/** Every shift this person would take on, earliest first. */
+export const gains = (ask: Ask): Slot[] => [ask.to, ...(ask.more?.to ?? [])];
+/** Every shift they'd stop working, earliest first. */
+export const gives = (ask: Ask): Slot[] => [...(ask.from ? [ask.from] : []), ...(ask.more?.from ?? [])];
+
 export function applyAsk(week: Week, ask: Ask): Week {
   const next = [...week];
-  if (ask.from) next[ask.from.day] = null;
-  next[ask.to.day] = ask.to.shiftId;
+  for (const slot of gives(ask)) next[slot.day] = null;
+  for (const slot of gains(ask)) next[slot.day] = slot.shiftId;
   return next;
 }
 
 const round = (hours: number) => Math.round(hours * 10) / 10;
 
-/** Every rule this change would break, in plain words. Empty means the person may do it. */
+/** Every rule a single change would break, in plain words. Empty means the person may do it. `wider.ts` checks several at once. */
 export function brokenRules(rota: Rota, person: Person, week: Week, ask: Ask, now: number): string[] {
   const { to, from } = ask;
   const shift = shiftOf(rota, to.shiftId);
@@ -80,6 +85,8 @@ export interface BurdenItem {
   why: string;
 }
 
+const minutesOf = (shifts: ShiftType[]) => shifts.reduce((n, s) => n + s.end - s.start, 0);
+
 const HELP_WINDOW_DAYS = 28;
 
 /** Times this person has covered for someone in the four weeks up to this rota. */
@@ -93,36 +100,53 @@ export function recentHelp(rota: Rota, person: Person): number {
 
 /** Whether this would put someone on a day shift within two days of starting a night. */
 function comesOffNights(rota: Rota, week: Week, ask: Ask): boolean {
-  if (isNight(shiftOf(rota, ask.to.shiftId))) return false;
   const after = applyAsk(week, ask);
-  return [1, 2].some((back) => {
-    const id = after[ask.to.day - back];
+  return gains(ask).some((slot) => !isNight(shiftOf(rota, slot.shiftId)) && [1, 2].some((back) => {
+    const id = after[slot.day - back];
     return Boolean(id && isNight(shiftOf(rota, id)));
-  });
+  }));
+}
+
+/** The most days in a row that would include a shift they've taken on. */
+function longestRun(after: Week, ask: Ask): number {
+  return Math.max(...gains(ask).map(({ day }) => {
+    let run = 1;
+    for (let d = day - 1; d >= 0 && after[d]; d--) run++;
+    for (let d = day + 1; d < 7 && after[d]; d++) run++;
+    return run;
+  }));
 }
 
 /** What their week would look like if they said yes, for the manager to weigh up. */
 export function weekAfter(rota: Rota, person: Person, week: Week, ask: Ask): string {
   const after = applyAsk(week, ask);
-  const { day } = ask.to;
-  let run = 1;
-  for (let d = day - 1; d >= 0 && after[d]; d--) run++;
-  for (let d = day + 1; d < 7 && after[d]; d++) run++;
+  const run = longestRun(after, ask);
   const hours = `${round(weekHours(rota, after))} of ${round(person.maxHours)} hours this week`;
   return run >= 3 ? `${hours}, with ${run} days in a row` : hours;
 }
 
 /** How much we are asking of someone, itemised so it can be shown and argued with. */
 export function burdenOf(rota: Rota, person: Person, week: Week, ask: Ask, now: number): BurdenItem[] {
-  const shift = shiftOf(rota, ask.to.shiftId);
+  const taken = gains(ask).map((s) => shiftOf(rota, s.shiftId));
+  const given = gives(ask).map((s) => shiftOf(rota, s.shiftId));
   const items: BurdenItem[] = [];
-  if (ask.from) items.push({ points: 2, why: 'swaps one shift for another' });
-  else items.push({ points: 4, why: `works an extra ${round(hoursOf(shift))}h on a day off` });
-  if (isNight(shift) && !(ask.from && isNight(shiftOf(rota, ask.from.shiftId)))) {
-    items.push({ points: 2, why: 'takes on a night' });
+  const swaps = Math.min(taken.length, given.length);
+  const extra = taken.length - swaps;
+  if (swaps) items.push({ points: swaps * 2, why: swaps === 1 ? 'swaps one shift for another' : `swaps ${swaps} shifts for others` });
+  if (extra) {
+    const hours = round((minutesOf(taken) - minutesOf(given)) / 60);
+    items.push({
+      points: extra * 4,
+      why: taken.length === 1 ? `works an extra ${hours}h on a day off` : `works ${extra} extra ${extra === 1 ? 'shift' : 'shifts'} (${hours}h)`,
+    });
   }
+  // Losing a shift can mean losing pay.
+  const lost = given.length - swaps;
+  if (lost) items.push({ points: lost * 2, why: `works ${lost} fewer ${lost === 1 ? 'shift' : 'shifts'} than planned` });
+  const nights = taken.filter(isNight).length - given.filter(isNight).length;
+  if (nights > 0) items.push({ points: nights * 2, why: nights === 1 ? 'takes on a night' : `takes on ${nights} nights` });
   if (comesOffNights(rota, week, ask)) items.push({ points: 3, why: 'has only just come off a night' });
-  const first = Math.min(slotStart(rota, ask.to), ask.from ? slotStart(rota, ask.from) : Infinity);
+  const first = Math.min(...[...gains(ask), ...gives(ask)].map((s) => slotStart(rota, s)));
   const notice = (first - now) / 60;
   if (notice < 12) items.push({ points: 2, why: 'gets under 12h notice' });
   else if (notice < 24) items.push({ points: 1, why: 'gets under 24h notice' });

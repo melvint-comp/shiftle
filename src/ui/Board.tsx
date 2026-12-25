@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { DAY_NAMES, shiftOf, slotStart } from '../engine/rules';
+import { DAY_NAMES, gains, gives, shiftOf, slotStart } from '../engine/rules';
 import type { Absence, Ask, Rota } from '../engine/types';
 import { shortDate } from '../words';
 
@@ -20,7 +20,7 @@ const cellId = (personId: string, day: number) => `${personId}:${day}`;
 /** The line that joins the empty shift to each person who moves, in the order the plan was built. */
 function Chain({ absence, asks, agreed, frame }: { absence: Absence; asks: Ask[]; agreed: number; frame: React.RefObject<HTMLDivElement | null> }) {
   const [paths, setPaths] = useState<{ d: string; step: number }[]>([]);
-  const [marks, setMarks] = useState<{ x: number; y: number }[]>([]);
+  const [marks, setMarks] = useState<{ x: number; y: number; step: number }[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useLayoutEffect(() => {
@@ -40,22 +40,28 @@ function Chain({ absence, asks, agreed, frame }: { absence: Absence; asks: Ask[]
       // Where each empty place is: first the absent person's shifts, then each shift someone moves out of.
       const holes = absence.days.map((day) => ({ day, id: cellId(absence.personId, day) }));
       const next: { d: string; step: number }[] = [];
-      const ends: { x: number; y: number }[] = [];
+      const ends: { x: number; y: number; step: number }[] = [];
       for (const [step, ask] of asks.entries()) {
-        const i = holes.findIndex((h) => h.day === ask.to.day);
-        const from = at(holes[i === -1 ? 0 : i]?.id ?? cellId(absence.personId, absence.days[0]));
-        if (i !== -1) holes.splice(i, 1);
-        const to = at(cellId(ask.personId, ask.to.day));
-        if (to) ends.push({ x: to.x, y: to.y });
-        if (from && to) {
-          const bend = Math.min(26, Math.abs(to.y - from.y) / 3 + 8);
-          next.push({ step, d: `M${from.x} ${from.y} C${from.x + bend} ${from.y} ${to.x + bend} ${to.y} ${to.x} ${to.y}` });
+        const taken = gains(ask).map((s) => s.day);
+        for (const day of taken) {
+          const i = holes.findIndex((h) => h.day === day);
+          const from = at(holes[i === -1 ? 0 : i]?.id ?? cellId(absence.personId, absence.days[0]));
+          if (i !== -1) holes.splice(i, 1);
+          const to = at(cellId(ask.personId, day));
+          if (to) ends.push({ x: to.x, y: to.y, step });
+          if (from && to) {
+            const bend = Math.min(26, Math.abs(to.y - from.y) / 3 + 8);
+            next.push({ step, d: `M${from.x} ${from.y} C${from.x + bend} ${from.y} ${to.x + bend} ${to.y} ${to.x} ${to.y}` });
+          }
         }
-        if (ask.from) {
-          const left = at(cellId(ask.personId, ask.from.day));
-          if (to && left && ask.from.day !== ask.to.day) {
+        for (const { day } of gives(ask)) {
+          // Join it to the nearest shift they're taking on.
+          const near = taken.reduce((a, b) => (Math.abs(b - day) < Math.abs(a - day) ? b : a));
+          const to = at(cellId(ask.personId, near));
+          const left = at(cellId(ask.personId, day));
+          if (to && left && day !== near) {
             const back = left.x < to.x;
-            if (Math.abs(ask.from.day - ask.to.day) === 1) {
+            if (Math.abs(day - near) === 1) {
               // Next to each other, so a short bridge between the strips is enough.
               next.push({ step: step + 0.5, d: back ? `M${to.left} ${to.y} L${left.right} ${to.y}` : `M${to.right} ${to.y} L${left.left} ${to.y}` });
             } else {
@@ -65,7 +71,7 @@ function Chain({ absence, asks, agreed, frame }: { absence: Absence; asks: Ask[]
               next.push({ step: step + 0.5, d: `M${a} ${low} C${a} ${low + 6} ${b} ${low + 6} ${b} ${low}` });
             }
           }
-          holes.push({ day: ask.from.day, id: cellId(ask.personId, ask.from.day) });
+          holes.push({ day, id: cellId(ask.personId, day) });
         }
       }
       setPaths(next);
@@ -83,7 +89,7 @@ function Chain({ absence, asks, agreed, frame }: { absence: Absence; asks: Ask[]
       {paths.map(({ d, step }) => (
         <path key={d} d={d} pathLength={1} style={{ animationDelay: `${step * 260}ms` }} />
       ))}
-      {marks.map(({ x, y }, i) => (
+      {marks.map(({ x, y, step: i }) => (
         // A new key when someone says yes, so their number pops as it turns green.
         <g key={`${x} ${y} ${i < agreed}`} style={{ animationDelay: i < agreed ? '0ms' : `${i * 260 + 200}ms` }}>
           <circle cx={x} cy={y} r={11} className={i < agreed ? 'agreed' : undefined} />
@@ -127,11 +133,12 @@ export function Board({ rota, now, editing, absence, asks, agreed, onPick, onEdi
         </select>
       );
     }
-    const joining = asks.find((a) => a.personId === personId && a.to.day === day);
-    const leaving = asks.some((a) => a.personId === personId && a.from?.day === day);
+    const mine = asks.filter((a) => a.personId === personId);
+    const joining = mine.flatMap(gains).find((s) => s.day === day);
+    const leaving = mine.flatMap(gives).some((s) => s.day === day);
     const gone = absence?.personId === personId && absence.days.includes(day);
     if (joining) {
-      const s = shiftOf(rota, joining.to.shiftId);
+      const s = shiftOf(rota, joining.shiftId);
       return <span className={`strip joining ${tone(s.id)}`} data-cell={cellId(personId, day)}>{s.name}<span className="sr"> (new)</span></span>;
     }
     if (!shiftId) return <span className="strip free" data-cell={cellId(personId, day)}>{isAway ? 'Away' : <span className="sr">Off</span>}</span>;

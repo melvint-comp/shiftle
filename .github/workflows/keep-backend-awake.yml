@@ -1,0 +1,32 @@
+# The free backend pauses after 7 days without use, and visitors can't wake it.
+# Every other day this makes the same call as the reply page, with a link code that doesn't exist, so it reads nobody's data.
+# BACKEND_URL and PUBLISHABLE_KEY are repository variables. Both are already public in the app. No AWS sign-in is involved.
+name: keep-backend-awake
+on:
+  schedule:
+    - cron: "23 3 */2 * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: One real backend read
+        env:
+          URL: ${{ vars.BACKEND_URL }}
+          KEY: ${{ vars.PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "Add the repository variables BACKEND_URL and PUBLISHABLE_KEY first."
+            exit 1
+          fi
+          TOKEN=$(printf '0%.0s' $(seq 64))
+          code=$(curl -sS -o /tmp/r -w '%{http_code}' --retry 5 --retry-delay 10 \
+            -X POST "$URL/rest/rpc/view_ask" -H "apikey: $KEY" \
+            -H 'Content-Type: application/json' -d "{\"p_token\":\"$TOKEN\"}")
+          if [ "$code" != "200" ] || [ "$(cat /tmp/r)" != "null" ]; then
+            echo "Unexpected result, status $code"
+            exit 1
+          fi
+          echo "The backend answered."

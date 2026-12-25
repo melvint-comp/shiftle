@@ -89,7 +89,7 @@ Tried on 26 December 2026, with no problems found. The **Settings** page and Off
 
 AWS pauses an unused free backend after 7 days. The data stays, but reply links stop working until somebody resumes it. The rota, the plans and marking answers by hand carry on.
 
-**Do this check every 4 days: 16, 20, 24 and 28 January, then 1, 5, 9 and 13 February 2027.** It takes about 3 minutes.
+**Do this check every 4 to 6 days: 1, 7, 11, 15, 16, 20, 24 and 28 January, then 1, 5, 9 and 13 February 2027.** It takes about 3 minutes. The first four dates cover the quiet weeks before judging starts on 16 January.
 
 1. Open the public address in a private window. Find a plan and add links.
 2. Open one link on your phone and say yes. The first screen should show it.
@@ -104,7 +104,15 @@ If links don't work, run this, wait a few minutes and try again:
 aws amplifygen3 backend resume --app smallest-ask
 ```
 
-A scheduled job isn't worth it. A simple health check might not count as use, it wouldn't test the whole journey, and it adds something else that can fail.
+**The backup.** A small GitHub job, [keep-backend-awake](../.github/workflows/keep-backend-awake.yml), calls the reply page's own database function every other day, using a link code that doesn't exist. It reads nobody's data and has no access to AWS. It's there in case someone forgets a check. It doesn't replace the check, because it can't tell whether a yes reaches the manager's screen.
+
+It needs two repository variables, `BACKEND_URL` and `PUBLISHABLE_KEY`, under **Settings → Secrets and variables → Actions → Variables** on GitHub. Both are already public in the app. To confirm that the job counts as use, run it by hand from the **Actions** tab, then look at **Last used** about an hour later:
+
+```powershell
+aws amplifygen3 app get --app smallest-ask
+```
+
+If **Last used** doesn't move, the job isn't helping. Remove it and rely on the check above.
 
 | Date | Links work | Answer saved | Plan changed | Usage | Notes |
 |---|---|---|---|---|---|

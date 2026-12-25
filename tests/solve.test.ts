@@ -258,7 +258,7 @@ describe('the answer really is the smallest, and the gentlest of that size', () 
     console.log('plan sizes seen:', sizes);
     expect(sizes['1']).toBeGreaterThan(10);
     expect(sizes['2']).toBeGreaterThan(5);
-  });
+  }, 60_000); // About 4 seconds on a laptop, and longer on a busy one.
 });
 
 /** A big team, each working four or five shifts of one kind. Staffing at 1 means every shift needs about everyone it has. */

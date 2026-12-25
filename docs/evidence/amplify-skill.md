@@ -30,6 +30,10 @@ These times come from Claude Code's own session record. All are in UTC on 25 Dec
 | 19:48:37 | Claude Code loaded the skill again, before checking the live app's access, roles and usage |
 | 19:48 to 19:52 | Read the references on environments, deployment, the database and prebuilt deployments |
 
+This is the skill running on this project in Claude Code, early on 26 December 2026, Malaysia time. The picture is cropped at the bottom. It was taken just before the release shown below, so production is one version behind:
+
+![Claude Code after /aws-amplify, listing the production and preview deployments of Smallest Ask](skill-in-claude-code.png)
+
 This is what the references changed:
 
 | Reference | What it changed |
@@ -61,27 +65,22 @@ DeploymentID 5cebkmis1t created in Environment preview!
   OK Deployment succeeded! (19s)
 ```
 
-The current version going to production, on 25 December 2026 at 19:49 UTC. This is the CLI's own output, without the console link:
+The current version going to production, on 25 December 2026 at 20:56 UTC. This is the CLI's own output, without the console link:
 
 ```
 Deploying to App "smallest-ask"
 -> Uploading files
 OK Files uploaded in 1.0s
 
-DeploymentID 7sxt4ckzur created in Environment production!
+DeploymentID unaaplb604 created in Environment production!
   Visit:    https://smallest-ask.amplify.app
   -> Queued...
   -> In progress...
-  OK Migrations applied in 8.8s (0 applied, 2 skipped)
-  OK Built in 2.9s
-  OK Deployed in 1.2s
-  OK Deployment succeeded! (15s)
-OK Backend READY on branch production: no new migrations, 2 already applied; /health answers 200 after 1s
+  OK Migrations applied in 22s (0 applied, 2 skipped)
+  OK Built in 2.1s
+  OK Deployed in 1.6s
+  OK Deployment succeeded! (29s)
+OK Backend READY on branch production: no new migrations, 2 already applied; /health answers 200
 OK https://smallest-ask.amplify.app answers 200 after 1s
 The change reaches all visitors in about 5 to 10 seconds.
 ```
-
-## Still to Add
-
-- **A screenshot of the skill in Claude Code.** Scroll up to `Launching skill: aws-amplify` in the original session, or type `/aws-amplify` in a new one. Check that no account number or email shows.
-

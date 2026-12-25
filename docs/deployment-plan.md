@@ -1,6 +1,6 @@
 # Deployment Plan
 
-**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which corrects what the app says when a rota is already short, went live there at 03:49 the same night (`7sxt4ckzur`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is half done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
+**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which can ask one person to take several shifts, went live there at 04:56 the same night (`unaaplb604`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is half done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
 
 ## Where Things Stand
 

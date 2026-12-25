@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DAY_NAMES, slotName } from '../engine/rules';
 import { SAMPLE_ABSENCE, sampleRota } from '../engine/sample';
-import { applyPlan, existingShortfalls, repair } from '../engine/solve';
-import type { Rota } from '../engine/types';
+import { applyPlan, existingShortfalls, gapsAfter, repair } from '../engine/solve';
+import type { Ask, Rota } from '../engine/types';
 import { scrolling } from '../look';
 import { type Case, load, newCase, notesFor, save, underWay } from '../store';
 import { clock, listNames, nameOf, nowIn } from '../words';
@@ -73,17 +73,18 @@ export function App() {
     (change: (c: Case) => Case) => setState((s) => (s.open ? { ...s, open: change(s.open) } : s)),
     [],
   );
-  const end = (confirmed: boolean) => {
+  /** `working` is whose changes go ahead. Null means the absence is called off. */
+  const end = (working: Ask[] | null) => {
     if (!open) return;
-    const notes = notesFor(rota, open, confirmed);
-    if (!confirmed && !notes.length) return setState({ rota, open: null, closing: null });
-    const gap = result!.gaps.length > 0;
-    const text = !confirmed ? `${away} is back on. The rota hasn't changed.`
-      : gap ? `${away} is marked away. The gap is still open.`
+    const notes = notesFor(rota, open, working ?? []);
+    if (!working && !notes.length) return setState({ rota, open: null, closing: null });
+    const left = working ? gapsAfter(rota, open.absence, working).map((g) => slotName(rota, g.slot)) : [];
+    const text = !working ? `${away} is back on. The rota hasn't changed.`
+      : left.length ? `${away} is marked away. ${listNames(left)} ${left.length === 1 ? 'is' : 'are'} short.`
       : "The rota's updated";
     setState({
-      rota: confirmed ? applyPlan(rota, open.absence, open.accepted) : rota,
-      open: null, closing: { text, before: confirmed ? rota : null, notes },
+      rota: working ? applyPlan(rota, open.absence, working) : rota,
+      open: null, closing: { text, before: working ? rota : null, notes },
     });
   };
   const toggleEditing = () => {
@@ -125,7 +126,7 @@ export function App() {
           <div className="intro hero">
             <div>
               <h1>Someone can't make their shift. Ask the fewest people to fix it.</h1>
-              <p>Tap the shift that needs covering. You'll see who to ask, what it would mean for them, and why it can't be done with fewer.</p>
+              <p>Tap the shift that needs covering. You'll see who to ask, what it would mean for them, and why the others don't fit.</p>
             </div>
             <Hours rota={rota} />
           </div>
@@ -156,7 +157,7 @@ export function App() {
               }}
             />
             <p className="key"><span className="skill" aria-hidden="true" /> means {rota.skillName}</p>
-            {short.length > 0 && !open && (
+            {short.length > 0 && (
               <p className="warn">
                 Already short: {listNames([...short.slice(0, 4).map((g) => slotName(rota, g.slot)), ...(short.length > 4 ? [`${short.length - 4} more`] : [])])}.
               </p>

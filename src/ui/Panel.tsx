@@ -3,6 +3,7 @@ import { addAsks, confirmRequest, createRequest, linksAvailable, requestStatus, 
 import { DAY_NAMES, burdenOf, slotName, slotStart, weekAfter } from '../engine/rules';
 import { askKey, whyNotAlone } from '../engine/solve';
 import type { Ask, RepairResult, Rota } from '../engine/types';
+import { COUNT, type Ending, coverSentence, leavingShort, minimumSentence } from '../cover';
 import { type Case, strandedAsks, underWay } from '../store';
 import { askMessage, firstName, listNames, longSlot, nameOf } from '../words';
 import { Message } from './Message';
@@ -13,11 +14,11 @@ interface Props {
   open: Case;
   result: RepairResult;
   update: (change: (c: Case) => Case) => void;
-  onEnd: (confirmed: boolean) => void;
+  /** Whose changes go ahead, or null if the absence is called off. */
+  onEnd: (working: Ask[] | null) => void;
 }
 
 const linkFor = (token: string) => `${location.origin}/reply#${token}`;
-const COUNT = ['nobody', 'one person', 'two people', 'three people', 'four people'];
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function Panel({ rota, now, open, result, update, onEnd }: Props) {
@@ -187,11 +188,19 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
         // The reply service is down. The manager still has everyone's answer, and tells them next.
       }
     }
-    onEnd(true);
+    onEnd(accepted);
   };
   const cancel = () => {
     if (manage) standDownRequest(manage).catch(() => {});
-    onEnd(false);
+    onEnd(null);
+  };
+  /** Stops at a dead end. Anyone who isn't working after all has to see that on their link too. */
+  const leaveShort = async ({ working }: Ending) => {
+    if (working.length || !accepted.length) return finish();
+    setEnding(true);
+    // If the reply service is down, the manager still has a message to send them.
+    if (manage) await standDownRequest(manage).catch(() => {});
+    onEnd([]);
   };
 
   const laterDays = rota.weeks[absence.personId]
@@ -204,22 +213,24 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
 
   let title: string;
   if (done) title = accepted.length ? 'Everyone said yes' : 'You don\'t need to ask anyone';
-  else if (stuck) title = 'Nobody on the team can cover this';
+  else if (stuck) title = 'No plan found';
   else title = `Ask ${pending.length === 1 && accepted.length ? 'one more person' : COUNT[pending.length]}`;
+
+  const agreed = accepted.map((a) => nameOf(rota, a.personId));
+  const cover = stuck ? null : coverSentence(rota, absence, live, now);
+  let lead: string;
+  if (!result.complete) lead = 'This rota is too big to check completely, so there may be a plan it missed.';
+  else if (stuck) lead = `${minimumSentence(0, agreed)} You may need cover from outside the team.`;
+  else if (done) lead = cover!.full ? `With ${listNames(agreed)} helping, ${cover!.text}` : cover!.text;
+  else if (pending.length > 1) lead = minimumSentence(pending.length, agreed) + (cover!.full ? '' : ` ${cover!.text}`);
+  else lead = cover!.full ? `If they say yes, ${cover!.text}` : cover!.text;
+  const endings = stuck && accepted.length ? leavingShort(rota, absence, accepted) : [];
 
   return (
     <section className="panel" aria-labelledby="plan-title">
       <p className="who">{who} can't work {listNames(absence.days.map((d) => slotName(rota, { day: d, shiftId: rota.weeks[absence.personId][d]! })))}.</p>
       <h2 id="plan-title" ref={heading} tabIndex={-1}>{title}</h2>
-      <p className="lead">
-        {done && accepted.length > 0 && `With ${listNames(accepted.map((a) => nameOf(rota, a.personId)))} helping, every shift is covered.`}
-        {done && !accepted.length && 'There are still enough people on without them.'}
-        {stuck && result.complete && "Every way of moving people around would break one of your rules, such as somebody's rest or time off. This one needs cover from outside the team."}
-        {!result.complete && 'This rota is too big to check completely, so there may be a plan it missed.'}
-        {!done && !stuck && result.complete && (pending.length > 1
-          ? `${capital(COUNT[pending.length - 1])} can't fix it${pending.length === 2 ? ' alone' : ''} without breaking a rule or leaving another shift short.`
-          : 'If they say yes, every shift is covered.')}
-      </p>
+      <p className="lead">{lead}</p>
       <p className="sr" role="status">{news} {news && title}</p>
 
       {!started && laterDays.length > 1 && (
@@ -309,7 +320,16 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
           {ending ? 'Updating the rota' : 'Update the rota'}
         </button>
       )}
-      {stuck && <button type="button" className="quiet" disabled={ending} onClick={finish}>Mark {who} away and leave the gap</button>}
+      {stuck && !endings.length && <button type="button" className="quiet" disabled={ending} onClick={finish}>Mark {who} away and leave the gap</button>}
+      {endings.length > 0 && (
+        <div className="endings" role="group" aria-labelledby="endings-title">
+          <h3 id="endings-title">If you stop here</h3>
+          <p>{who} will be marked away. Choose which shift is left short.</p>
+          {endings.map((e, i) => (
+            <button key={e.text} type="button" className={i ? 'quiet' : 'main'} disabled={ending} onClick={() => leaveShort(e)}>{e.text}</button>
+          ))}
+        </div>
+      )}
 
       {declined.length > 0 && (
         <ul className="out">
@@ -339,7 +359,7 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
 
       {!done && reasons.length > 0 && (
         <details className="why" open={stuck || undefined}>
-          <summary>{pending.length === 1 ? 'Why not someone else?' : "Why can't one person cover it?"}</summary>
+          <summary>{pending.length === 1 ? 'Why not someone else?' : "Why isn't one person changing one shift enough?"}</summary>
           <dl>
             {reasons.map((r) => (
               <div key={r.personId}>

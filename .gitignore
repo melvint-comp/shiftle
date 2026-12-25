@@ -10,3 +10,4 @@ amplify.local.json
 *.local
 *.pem
 *.key
+/audit-local/

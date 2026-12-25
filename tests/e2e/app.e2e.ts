@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Page, expect, test } from '@playwright/test';
+import { SHORT_TEAM, TWO_SHIFTS } from '../fixtures';
 
 const errors: string[] = [];
 test.beforeEach(({ page }) => {
@@ -40,9 +41,9 @@ test('a first visitor fixes the example, tells people, and it survives a reload'
   await page.goto('/');
   await shot(page, '1-home');
   await begin(page);
-  await expect(page.getByText("One person can't fix it alone")).toBeVisible();
+  await expect(page.getByText('If each person changes one shift, the fewest is two people.')).toBeVisible();
   await expect(page.getByText('That makes 38 of 40 hours this week, with 3 days in a row.')).toBeVisible();
-  await page.getByText("Why can't one person cover it?").click();
+  await page.getByText("Why isn't one person changing one shift enough?").click();
   await shot(page, '2-plan');
   await settle(page);
   await page.reload();
@@ -58,7 +59,7 @@ const screens: Record<string, (page: Page) => Promise<unknown>> = {
   'the example': (page) => page.goto('/'),
   'the plan': async (page) => {
     await begin(page);
-    await page.getByText("Why can't one person cover it?").click();
+    await page.getByText("Why isn't one person changing one shift enough?").click();
     await button(page, "Don't ask Grace this time").click();
   },
   'telling people': async (page) => { await begin(page); await settle(page); },
@@ -80,6 +81,66 @@ for (const [name, open] of Object.entries(screens)) {
     await checkAccess(page);
   });
 }
+
+test('shifts that stay short are never called covered', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, SHORT_TEAM);
+  await button(page, 'Done').first().click();
+  await expect(page.getByText(/^Already short:/)).toBeVisible();
+  await button(page, /^Early, Alex, Saturday/).click();
+  const truth = page.getByText('This puts Saturday early back to 2 people. Your rules ask for 3, including 1 medication-trained. 6 other upcoming shifts are still short.');
+  await expect(heading(page, 'Ask one person')).toBeVisible();
+  await expect(truth).toBeVisible();
+  await expect(page.getByText(/^Already short:/)).toBeVisible();
+  await button(page, 'Dee said yes').click();
+  await expect(heading(page, 'Everyone said yes')).toBeVisible();
+  await expect(truth).toBeVisible();
+  await expect(page.getByText(/every (upcoming )?shift is covered/)).toHaveCount(0);
+  await checkAccess(page);
+});
+
+test('the fewest people is only claimed for one change each', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  for (const [team, title, lead] of [
+    [TWO_SHIFTS, 'Ask two people', /^If each person changes one shift, the fewest is two people\./],
+    [TWO_SHIFTS.split('\n').slice(0, 2).join('\n'), 'No plan found', /^No plan works with up to four people changing one shift each\./],
+  ] as const) {
+    await pasteRota(page, team);
+    await button(page, 'Done').first().click();
+    await button(page, /^Early, Alex, Saturday/).click();
+    await page.getByLabel('Sunday early').check();
+    await expect(heading(page, title)).toBeVisible();
+    await expect(page.getByText(lead)).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/can't fix it|Every way of moving|Nobody on the team|Why can't one/);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
+for (const keep of [false, true]) test(`a dead end names the shift that is left short: ${keep ? 'keeping the swap' : 'changing nobody'}`, async ({ page, context }) => {
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  const link = await page.getByRole('link', { name: 'See what Kofi sees' }).getAttribute('href');
+  await button(page, 'Kofi said yes').click();
+  await button(page, 'Grace said no').click();
+  await button(page, 'Owen said no').click();
+  await expect(heading(page, 'No plan found')).toBeVisible();
+  await expect(page.getByText(/^Keeping the yes from Kofi, no plan works/)).toBeVisible();
+  const endings = page.getByRole('group', { name: 'If you stop here' }).getByRole('button');
+  await expect(endings).toHaveText(['Leave Saturday early short, and keep Kofi on Friday night', "Keep Kofi's swap. Friday night will be short instead"]);
+  await checkAccess(page);
+  await shot(page, '7-dead-end');
+  await endings.nth(keep ? 1 : 0).click();
+
+  await expect(heading(page, `Dana is marked away. ${keep ? 'Friday night' : 'Saturday early'} is short.`)).toBeFocused();
+  await expect(page.getByText(`Already short: ${keep ? 'Friday night' : 'Saturday early'}.`)).toBeVisible();
+  await expect(button(page, /^Night, Kofi, Friday/)).toHaveCount(keep ? 0 : 1);
+  await expect(button(page, /^Early, Kofi, Saturday/)).toHaveCount(keep ? 1 : 0);
+  await expect(page.getByText(keep ? /^Thank you, Kofi\. It's confirmed/ : /^Hi Kofi, you're not needed for the shift/)).toBeVisible();
+  const phone = await context.newPage();
+  await phone.goto(link!);
+  await expect(heading(phone, keep ? "It's confirmed. Thank you." : "You're not needed for this any more")).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
 test('undo puts the rota back', async ({ page }) => {
   await begin(page);
@@ -123,7 +184,7 @@ test('people already messaged are never dropped without a word', async ({ page, 
   await button(page, 'Kofi said yes').click();
   await button(page, 'Owen said yes').click();
   await button(page, 'Update the rota').click();
-  await expect(page.getByText(/^Hi Grace, the shift I messaged you about is sorted/)).toBeVisible();
+  await expect(page.getByText(/^Hi Grace, you're not needed for the shift I messaged you about/)).toBeVisible();
 });
 
 test('reply links: a yes arrives, a no re-plans and keeps the yes, then everyone is told', async ({ page, context }) => {

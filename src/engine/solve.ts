@@ -111,7 +111,7 @@ interface Option {
  * Finds a plan that asks the fewest people, where each person makes one change, and the gentlest few of that size.
  *
  * It rules out every 1-person plan, then every 2-person plan, and so on, so the first size that
- * works is the smallest. Always working on one unfilled shift loses nothing: in any plan that
+ * works is the smallest, as long as nobody makes a second change. Always working on one unfilled shift loses nothing: in any plan that
  * works, somebody has to fill it.
  *
  * A long absence can have hundreds of thousands of equally small plans. Only the gentlest
@@ -287,7 +287,11 @@ export function whyNotAlone(input: RepairInput): WhyNot[] {
     .filter((w) => w.reasons.length > 0);
 }
 
-/** Shifts already below their staffing level, before anyone called in sick. */
+/** The shifts left worse off than before the absence, once these people have made their changes. */
+export const gapsAfter = (rota: Rota, absence: Absence, accepted: Ask[]): Gap[] =>
+  gapsIn(situationOf({ rota, absence, accepted, now: 0 }));
+
+/** Shifts below their staffing level. */
 export function existingShortfalls(rota: Rota): Gap[] {
   const slots = allSlots(rota);
   const target: Coverage = new Map(

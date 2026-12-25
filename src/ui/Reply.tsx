@@ -72,8 +72,8 @@ export function Reply() {
     title = 'Thanks for letting us know';
     next = `That's completely fine. Please keep to your usual shifts. If you change your mind, tell ${place} directly.`;
   } else if (stage === 'stood_down') {
-    title = 'This is sorted now';
-    next = `You're not needed, so please keep to your usual shifts. Thanks for considering it.`;
+    title = "You're not needed for this any more";
+    next = 'Please keep to your usual shifts. Thanks for considering it.';
   } else if (stage === 'expired') {
     title = 'This message has expired';
     next = `You don't need to do anything here. If you're not sure what's happening, check with ${place}.`;

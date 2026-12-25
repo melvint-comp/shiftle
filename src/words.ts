@@ -51,7 +51,7 @@ export function confirmMessage(rota: Rota, ask: Ask): string {
 }
 
 export const notNeededMessage = (name: string) =>
-  `Hi ${firstName(name)}, the shift I messaged you about is sorted, so please keep to your usual shifts. Thanks for considering it.`;
+  `Hi ${firstName(name)}, you're not needed for the shift I messaged you about, so please keep to your usual shifts. Thanks for considering it.`;
 
 /** Minutes from the rota's Monday 00:00. */
 export function nowIn(rota: Rota, date = new Date()): number {

@@ -89,7 +89,7 @@ export interface RepairResult {
   gaps: Gap[];
   /** The best few of the smallest size, best first. */
   plans: Plan[];
-  /** False only if the search hit its safety limit, so the answer may not be the smallest. */
+  /** False only if the search hit its safety limit, so a plan may have been missed. */
   complete: boolean;
   /** The number of asks in `plans`, or the largest size ruled out when there are none. */
   searchedTo: number;

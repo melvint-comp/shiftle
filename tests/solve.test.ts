@@ -168,9 +168,9 @@ describe('what people are sent', () => {
   it('closes the loop with everyone contacted, except those who already said no', () => {
     const extra: Ask = { personId: 'c', to: { day: 0, shiftId: 'E' } };
     const c = { ...newCase({ personId: 'sick', days: [0] }), accepted: [swap], contacted: { x: swap, y: extra } };
-    expect(notesFor(r, c, true).map((n) => n.text.slice(0, 14))).toEqual(['Thank you, Sam', 'Hi Ana, the sh']);
-    expect(notesFor(r, { ...c, out: { c: 'no' as const } }, true)).toHaveLength(1);
-    expect(notesFor(r, c, false).every((n) => n.text.includes('keep to your usual shifts'))).toBe(true);
+    expect(notesFor(r, c, [swap]).map((n) => n.text.slice(0, 14))).toEqual(['Thank you, Sam', "Hi Ana, you're"]);
+    expect(notesFor(r, { ...c, out: { c: 'no' as const } }, [swap])).toHaveLength(1);
+    expect(notesFor(r, c, []).every((n) => n.text.includes('keep to your usual shifts'))).toBe(true);
   });
 });
 

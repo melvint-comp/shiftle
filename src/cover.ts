@@ -1,0 +1,76 @@
+import { shiftOf, slotName, slotStart } from './engine/rules';
+import { MAX_ASKS, applyPlan, existingShortfalls, gapsAfter } from './engine/solve';
+import type { Absence, Ask, Gap, Rota } from './engine/types';
+import { listNames, nameOf } from './words';
+
+export const COUNT = ['nobody', 'one person', 'two people', 'three people', 'four people'];
+
+/**
+ * What's true about staffing once these changes are made, counted against the manager's own rules.
+ * A plan only promises to leave no shift worse than before, so a shift that was already short may still be.
+ * `full` means there is nothing left to warn about, and the text needs an opening such as "If they say yes,".
+ */
+export function coverSentence(rota: Rota, absence: Absence, asks: Ask[], now: number): { full: boolean; text: string } {
+  const all = existingShortfalls(applyPlan(rota, absence, asks));
+  const short = all.filter((g) => slotStart(rota, g.slot) > now);
+  if (!short.length && asks.length) return { full: true, text: `${all.length ? 'every upcoming shift' : 'every shift'} is covered.` };
+
+  const week = rota.weeks[absence.personId];
+  const own = short.filter(({ slot }) => absence.days.includes(slot.day) && week[slot.day] === slot.shiftId);
+  const others = short.length - own.length;
+  const rest = others ? ` ${others} other upcoming ${others === 1 ? 'shift is' : 'shifts are'} still short.` : '';
+  let text: string;
+  if (own.length > 1) text = `${listNames(own.map((g) => slotName(rota, g.slot)))} would still be below your rules.`;
+  else if (own.length) text = ownShift(rota, own[0]);
+  else text = asks.length ? `This fills ${nameOf(rota, absence.personId)}'s gap.` : 'There are still enough people on without them.';
+  return { full: false, text: text + rest };
+}
+
+function ownShift(rota: Rota, { slot, people, skilled }: Gap): string {
+  const name = slotName(rota, slot);
+  const { need } = shiftOf(rota, slot.shiftId);
+  if (!people) return `${name} would still be short of ${skilled} ${rota.skillName} ${skilled === 1 ? 'person' : 'people'}.`;
+  const have = need - people;
+  const skill = skilled ? `, including ${shiftOf(rota, slot.shiftId).needSkilled} ${rota.skillName}` : '';
+  return `This puts ${name} back to ${have} ${have === 1 ? 'person' : 'people'}. Your rules ask for ${need}${skill}.`;
+}
+
+/** The search allows one change each and keeps every yes so far, so that is all this claims. `count` is 0 when it found nothing. */
+export function minimumSentence(count: number, agreed: string[]): string {
+  const keeping = agreed.length ? `Keeping the yes from ${listNames(agreed)}, ` : '';
+  if (!count) {
+    return keeping
+      ? `${keeping}no plan works with up to ${COUNT[MAX_ASKS].replace(' ', ' more ')} changing one shift each.`
+      : `No plan works with up to ${COUNT[MAX_ASKS]} changing one shift each.`;
+  }
+  return keeping
+    ? `${keeping}the fewest more to ask is ${COUNT[count]}, if each changes one shift.`
+    : `If each person changes one shift, the fewest is ${COUNT[count]}.`;
+}
+
+export interface Ending {
+  /** Whose changes go ahead. */
+  working: Ask[];
+  text: string;
+}
+
+/**
+ * The two honest ways to stop at a dead end once somebody has said yes. Keeping a swap can move the gap to
+ * another shift, perhaps tonight's, so then the ending that changes nobody's shift comes first.
+ */
+export function leavingShort(rota: Rota, absence: Absence, accepted: Ask[]): Ending[] {
+  const without = gapsAfter(rota, absence, []).map((g) => slotName(rota, g.slot));
+  const withThem = gapsAfter(rota, absence, accepted).map((g) => slotName(rota, g.slot));
+  const [only] = accepted.length === 1 ? accepted : [];
+  const name = only && nameOf(rota, only.personId);
+
+  const release: Ending = {
+    working: [],
+    text: `Leave ${listNames(without)} short, and ${only?.from ? `keep ${name} on ${slotName(rota, only.from)}` : "change nobody's shift"}`,
+  };
+  const moved = withThem.filter((s) => !without.includes(s));
+  const how = moved.length === withThem.length ? 'will be short instead' : moved.length ? 'will be short' : 'will still be short';
+  const kept = only ? `${name}'s ${only.from ? 'swap' : 'extra shift'}` : `the changes for ${listNames(accepted.map((a) => nameOf(rota, a.personId)))}`;
+  const keep: Ending = { working: accepted, text: `Keep ${kept}. ${listNames(withThem)} ${how}` };
+  return moved.length ? [release, keep] : [keep, release];
+}

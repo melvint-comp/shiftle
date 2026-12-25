@@ -43,8 +43,7 @@ export const underWay = (c: Case) =>
   c.accepted.length + Object.keys(c.contacted).length + Object.keys(c.links).length > 0;
 
 /** Messages owed to people when a case ends: thanks to those working, a stand-down for anyone else contacted. */
-export function notesFor(rota: Rota, c: Case, confirmed: boolean): Closing['notes'] {
-  const working = confirmed ? c.accepted : [];
+export function notesFor(rota: Rota, c: Case, working: Ask[]): Closing['notes'] {
   const helping = new Set(working.map((a) => a.personId));
   const told = new Map([...Object.values(c.contacted), ...c.accepted].map((a) => [a.personId, a]));
   return [

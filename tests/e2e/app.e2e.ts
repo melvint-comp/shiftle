@@ -593,6 +593,17 @@ for (const tone of ['Light', 'Dark']) test(`settings: the ${tone.toLowerCase()} 
   expect(errors).toEqual([]);
 });
 
+for (const look of ['wall planner', 'light office', 'dark office']) test(`the ${look} design is readable under the pointer`, async ({ page, context }) => {
+  if (look !== 'wall planner') await useOffice(context, look.split(' ')[0]);
+  await begin(page);
+  for (const target of [button(page, 'Add yes or no links'), button(page, 'Kofi said yes'), button(page, 'Kofi said no'), page.getByRole('rowheader', { name: /^Kofi/ })]) {
+    await target.hover();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((moving) => moving.finished)));
+    const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+    expect(violations.flatMap((v) => v.nodes.map((n) => n.failureSummary))).toEqual([]);
+  }
+});
+
 for (const tone of ['light', 'dark']) test(`the ${tone} office design is readable when replying and telling people`, async ({ page, context }) => {
   await useOffice(context, tone);
   await begin(page);

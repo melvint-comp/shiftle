@@ -40,7 +40,7 @@ export interface Saved extends Screen {
   mine?: Screen;
 }
 
-const KEY = 'smallest-ask:v2';
+const KEY = 'shiftle:v2';
 
 export const newCase = (absence: Absence): Case => ({
   absence, choice: 0, accepted: [], out: {}, contacted: {}, links: {},

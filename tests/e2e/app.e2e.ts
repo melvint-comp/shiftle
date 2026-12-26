@@ -42,8 +42,8 @@ const nameWorkplace = async (page: Page) => {
   await button(page, 'Show the messages').click();
 };
 const useOffice = (context: BrowserContext, tone: string) => context.addInitScript((chosen) => {
-  localStorage.setItem('smallest-ask:look', 'office');
-  localStorage.setItem('smallest-ask:tone', chosen);
+  localStorage.setItem('shiftle:look', 'office');
+  localStorage.setItem('shiftle:tone', chosen);
 }, tone);
 const guess = (page: Page) => page.getByRole('region', { name: 'It looks like you need this many people. Is that right?' });
 

@@ -31,7 +31,7 @@ export function plainPage(): string {
   return `<div class="plain-page">
       <main>
         <h1>${escape(HEADLINE)}</h1>
-        <p>Smallest Ask is for people who run the rota for a small team, such as a care home. When someone can't work, it finds the fewest people to ask, says what each of them would be taking on, and explains why the others don't fit.</p>
+        <p>Shiftle is for people who run the rota for a small team, such as a care home. When someone can't work, it finds the fewest people to ask, says what each of them would be taking on, and explains why the others don't fit.</p>
         <p>This is the plain version of the page. The app needs JavaScript. If someone sent you a link to answer, turn JavaScript on and open the link again.</p>
         <h2>An example</h2>
         <p>It's ${DAY_NAMES[Math.floor(now / 1440)]} evening at ${escape(rota.place)}, an invented care home. ${escape(away)} can't work tomorrow's early. There are ${rota.people.length - 1} other people on the team. Who do you need to ask?</p>

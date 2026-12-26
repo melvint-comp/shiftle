@@ -2,6 +2,8 @@
 
 This is the record for the competition's rule that the Amplify skill from the AWS Agent Toolkit must be installed and used.
 
+Shiftle was called Smallest Ask until 26 December 2026. The records below are unchanged, so they show the old name.
+
 ## Installed
 
 Checked on 25 December 2026 with AWS CLI 2.44.8. This is one entry from the full list:

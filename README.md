@@ -1,4 +1,4 @@
-# Smallest Ask
+# Shiftle
 
 **Try it: https://smallest-ask.amplify.app** There's an example ready to use, and no sign-in.
 
@@ -179,7 +179,7 @@ Amplify's Basic plan is $0 a month, and an allowance that runs out pauses instea
 
 ## How It Was Made
 
-Smallest Ask was made by a person and an AI coding assistant working together, on AWS Amplify.
+Shiftle was made by a person and an AI coding assistant working together, on AWS Amplify.
 
 - **[melvint-comp](https://github.com/melvint-comp)** led the project: the coordination, ideas, prompts, corrections and final decisions. That included asking for the **Settings** page and a second design, turning down designs that weren't right, trying the app on a real iPhone, and deciding what went live.
 - **Claude Code**, Anthropic's coding assistant, wrote most of the code and tests, and the first drafts of the documents.

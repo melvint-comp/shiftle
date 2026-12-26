@@ -141,7 +141,7 @@ export function App() {
   return (
     <>
       <header className="top">
-        <a className="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />Smallest Ask</a>
+        <a className="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />Shiftle</a>
         <nav aria-label="Rota">
           {inSettings ? (
             <button type="button" className="quiet" onClick={() => go('/')}>Back to the rota</button>

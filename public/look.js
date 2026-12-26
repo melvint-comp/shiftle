@@ -3,12 +3,12 @@
 var page = document.documentElement;
 page.dataset.js = '';
 try {
-  if (localStorage.getItem('smallest-ask:look') === 'office') {
-    var tone = localStorage.getItem('smallest-ask:tone');
+  if (localStorage.getItem('shiftle:look') === 'office') {
+    var tone = localStorage.getItem('shiftle:tone');
     var dark = tone === 'dark' || (tone !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     page.dataset.look = 'office';
     page.dataset.tone = dark ? 'dark' : 'light';
     document.querySelector('meta[name=theme-color]').content = dark ? '#181818' : '#ffffff';
   }
-  if (localStorage.getItem('smallest-ask:still') === 'yes') page.dataset.still = 'yes';
+  if (localStorage.getItem('shiftle:still') === 'yes') page.dataset.still = 'yes';
 } catch (error) { /* Storage is blocked, so the usual design is used. */ }

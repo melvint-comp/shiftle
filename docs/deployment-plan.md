@@ -2,6 +2,8 @@
 
 **Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which can ask one person to take several shifts, went live there at 04:56 the same night (`unaaplb604`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
 
+**The new name.** The app was called Smallest Ask until 26 December 2026 and is now Shiftle. This plan covers the Amplify app `smallest-ask`, which is still the live one. `amplify.jsonc` now says `shiftle`, a separate Amplify app, so every command here that changes or reads the live app names it with `--app smallest-ask`. Without that, a command would use `shiftle`.
+
 ## Where Things Stand
 
 This is how things stood before the repair, on 25 December 2026. **Since then:** both environments use the narrow roles, and preview deployment `5cebkmis1t` succeeded. It skipped the first migration and applied the second, and every check in step 4 passed in automated browsers. Production followed, and works.
@@ -220,15 +222,15 @@ foreach ($envName in 'preview', 'production') {
 
   aws iam create-role --role-name $role --assume-role-policy-document "file://$env:TEMP\trust.json"
   aws iam put-role-policy --role-name $role --policy-name minimal --policy-document "file://$env:TEMP\permissions.json"
-  aws amplifygen3 env edit --env $envName --role-arn "arn:aws:iam::${account}:role/$role"
+  aws amplifygen3 env edit --app $app --env $envName --role-arn "arn:aws:iam::${account}:role/$role"
 }
 ```
 
 Check that both environments use the new roles:
 
 ```powershell
-aws amplifygen3 env get --env preview --output json
-aws amplifygen3 env get --env production --output json
+aws amplifygen3 env get --app smallest-ask --env preview --output json
+aws amplifygen3 env get --app smallest-ask --env production --output json
 ```
 
 ### 2. Check the Project Once More
@@ -242,7 +244,7 @@ npm run build
 ### 3. Deploy to Preview
 
 ```powershell
-aws amplifygen3 deploy --env preview
+aws amplifygen3 deploy --app smallest-ask --env preview
 ```
 
 Amplify uploads the project folder, apart from ignored files, then applies the second migration and builds the site. The upload includes the documents, but only `dist` is served to the public.
@@ -250,8 +252,8 @@ Amplify uploads the project folder, apart from ignored files, then applies the s
 A message that the role is "still propagating" usually clears in a minute or two, because the role is new. If a permission is missing, stop and read the log. Add only the permission it names.
 
 ```powershell
-aws amplifygen3 deployment list --env preview
-aws amplifygen3 logs get --env preview --log-type deployment --deployment-id <id>
+aws amplifygen3 deployment list --app smallest-ask --env preview
+aws amplifygen3 logs get --app smallest-ask --env preview --log-type deployment --deployment-id <id>
 ```
 
 ### 4. Check Preview
@@ -259,8 +261,8 @@ aws amplifygen3 logs get --env preview --log-type deployment --deployment-id <id
 Use the address printed after `Visit:`.
 
 ```powershell
-aws amplifygen3 migration list --env preview
-aws amplifygen3 backend info --env preview
+aws amplifygen3 migration list --app smallest-ask --env preview
+aws amplifygen3 backend info --app smallest-ask --env preview
 ```
 
 Both migrations should show as applied. Then test it by hand, using only the made-up example. **Every one of these must work before production:**
@@ -289,7 +291,7 @@ On 26 December 2026, all four requests (both tables, in preview and production) 
 Only after everything in step 4 works, and with a separate yes:
 
 ```powershell
-aws amplifygen3 deploy --env production
+aws amplifygen3 deploy --app smallest-ask --env production
 ```
 
 Production has its own empty database, so repeat every check in step 4 using `production`. Then put the address in the README, the article and the checklist.
@@ -306,7 +308,7 @@ aws iam list-roles --query "Roles[?contains(RoleName,'smallest-ask')].RoleName" 
 ### If Something Goes Wrong Later
 
 ```powershell
-aws amplifygen3 deployment list --env production
+aws amplifygen3 deployment list --app smallest-ask --env production
 aws amplifygen3 rollback help
 ```
 

@@ -1,6 +1,6 @@
 # Shiftle
 
-**Try it: https://smallest-ask.amplify.app** There's an example ready to use, and no sign-in.
+**Try it: https://shiftle.amplify.app** There's an example ready to use, and no sign-in.
 
 **Someone can't make their shift. Find the fewest people you need to ask, and what you'd be asking of them.**
 

@@ -67,7 +67,7 @@ DeploymentID 5cebkmis1t created in Environment preview!
   OK Deployment succeeded! (19s)
 ```
 
-The current version going to production, on 25 December 2026 at 20:56 UTC. This is the CLI's own output, without the console link:
+A later version going to production, still under the old name, on 25 December 2026 at 20:56 UTC. This is the CLI's own output, without the console link:
 
 ```
 Deploying to App "smallest-ask"
@@ -85,4 +85,20 @@ DeploymentID unaaplb604 created in Environment production!
 OK Backend READY on branch production: no new migrations, 2 already applied; /health answers 200
 OK https://smallest-ask.amplify.app answers 200 after 1s
 The change reaches all visitors in about 5 to 10 seconds.
+```
+
+Shiftle going to production under its new name, on 26 December 2026 at 08:02 UTC. This is the CLI's own output from the end of the upload, without the console links and some repeated lines:
+
+```
+OK Files uploaded in 0.9s
+
+DeploymentID 8kfwy0bq9k created in Environment production!
+  -> Queued...
+  -> In progress...
+  OK Migrations applied in 22s (2 applied)
+  OK Built in 4.0s
+  OK Deployed in 1.9s
+  OK Deployment succeeded! (30s)
+  Visit:    https://shiftle.amplify.app
+OK https://shiftle.amplify.app answers 200 after 2s
 ```

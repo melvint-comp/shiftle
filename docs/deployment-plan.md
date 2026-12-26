@@ -1,8 +1,17 @@
 # Deployment Plan
 
-**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which can ask one person to take several shifts, went live there at 04:56 the same night (`unaaplb604`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
+**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. A version that can ask one person to take several shifts went live there at 04:56 the same night (`unaaplb604`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
 
-**The new name.** The app was called Smallest Ask until 26 December 2026 and is now Shiftle. This plan covers the Amplify app `smallest-ask`, which is still the live one. `amplify.jsonc` now says `shiftle`, a separate Amplify app, so every command here that changes or reads the live app names it with `--app smallest-ask`. Without that, a command would use `shiftle`.
+**The new name.** The app was called Smallest Ask until 26 December 2026 and is now Shiftle. An Amplify app can't be renamed, so Shiftle is a new one, called `shiftle`:
+
+- It went live at https://shiftle.amplify.app on 26 December 2026 at 16:02 Malaysia time (deployment `8kfwy0bq9k`). Each environment has its own database, with both migrations applied.
+- Its roles, `shiftle-preview-minimal` and `shiftle-production-minimal`, are copies of the ones in step 1, limited to `shiftle`.
+- The checks in step 4 passed there in automated browsers. Nobody has tried it on a real phone yet.
+- The CLI skipped its own database check on this deployment, because the image it needs isn't on the computer. The same two migrations passed that check on Shiftle's preview.
+
+To deploy Shiftle, use `aws amplifygen3 deploy --app shiftle --env preview`, then `--env production` once preview has been checked.
+
+The rest of this plan is the record for the first app, `smallest-ask`, which is still running as a fallback. The permissions, costs and checks are the same for both.
 
 ## Where Things Stand
 

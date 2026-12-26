@@ -101,15 +101,15 @@ AWS pauses an unused free backend after 7 days. The data stays, but reply links 
 If links don't work, run this, wait a few minutes and try again:
 
 ```powershell
-aws amplifygen3 backend resume --app smallest-ask
+aws amplifygen3 backend resume --app shiftle
 ```
 
 **The backup.** A small GitHub job, [keep-backend-awake](../.github/workflows/keep-backend-awake.yml), calls the reply page's own database function every other day, using a link code that doesn't exist. It reads nobody's data and has no access to AWS. It's there in case someone forgets a check. It doesn't replace the check, because it can't tell whether a yes reaches the manager's screen.
 
-It needs two repository variables, `BACKEND_URL` and `PUBLISHABLE_KEY`, under **Settings → Secrets and variables → Actions → Variables** on GitHub. Both are already public in the app. **This call does count as use.** On 26 December 2026, preview had been quiet since 03:55. One call at 04:02 moved its last use to 04:05. The job itself was first run by hand that same night, and succeeded. To check it again, run it from the **Actions** tab, then look at **Last used** about an hour later:
+It needs two repository variables, `BACKEND_URL` and `PUBLISHABLE_KEY`, under **Settings → Secrets and variables → Actions → Variables** on GitHub. Both are already public in the app. **This call does count as use.** On 26 December 2026, the earlier app's preview had been quiet since 03:55. One call at 04:02 moved its last use to 04:05. The job itself was first run by hand that same night, and succeeded. To check it again, run it from the **Actions** tab, then look at **Last used** about an hour later:
 
 ```powershell
-aws amplifygen3 app get --app smallest-ask
+aws amplifygen3 app get --app shiftle
 ```
 
 If **Last used** doesn't move, the job isn't helping. Remove it and rely on the check above.

@@ -20,7 +20,7 @@ const keep = (key: string, value: string | null) => {
 };
 
 let look: Look = page.dataset.look === 'office' ? 'office' : 'planner';
-const savedTone = recall('smallest-ask:tone');
+const savedTone = recall('shiftle:tone');
 let tone: Tone = savedTone === 'light' || savedTone === 'dark' ? savedTone : 'device';
 
 /** Only the office design has a dark version. */
@@ -41,14 +41,14 @@ darkDevice.addEventListener('change', apply);
 export const currentLook = () => look;
 export function chooseLook(next: Look) {
   look = next;
-  keep('smallest-ask:look', next === 'office' ? 'office' : null);
+  keep('shiftle:look', next === 'office' ? 'office' : null);
   apply();
 }
 
 export const currentTone = () => tone;
 export function chooseTone(next: Tone) {
   tone = next;
-  keep('smallest-ask:tone', next === 'device' ? null : next);
+  keep('shiftle:tone', next === 'device' ? null : next);
   apply();
 }
 
@@ -56,7 +56,7 @@ export const isStill = () => page.dataset.still === 'yes';
 export function chooseStill(still: boolean) {
   if (still) page.dataset.still = 'yes';
   else delete page.dataset.still;
-  keep('smallest-ask:still', still ? 'yes' : null);
+  keep('shiftle:still', still ? 'yes' : null);
 }
 
 /** Smooth scrolling is movement too. */

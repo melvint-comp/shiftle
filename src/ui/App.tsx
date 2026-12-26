@@ -99,7 +99,7 @@ export function App() {
   return (
     <>
       <header className="top">
-        <a className="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />Smallest Ask</a>
+        <a className="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />Shiftle</a>
         <nav aria-label="Rota">
           {inSettings ? (
             <button type="button" className="quiet" onClick={() => go('/')}>Back to the rota</button>
@@ -186,7 +186,7 @@ export function App() {
         {editing && <Setup rota={rota} change={setRota} onDelete={showExample} onDone={() => { setEditing(false); scrollTo(0, 0); }} />}
       </main>}
       <footer>
-        <p>Your rota is kept in this browser, so anyone who uses it can see it. Smallest Ask never asks why someone is off, and its messages never say who it was.</p>
+        <p>Your rota is kept in this browser, so anyone who uses it can see it. Shiftle never asks why someone is off, and its messages never say who it was.</p>
         <p>It follows the rules you give it. It doesn't know your contracts, your policies or the law, and it doesn't know what's going on in people's lives. You do.</p>
       </footer>
     </>

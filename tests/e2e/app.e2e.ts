@@ -436,8 +436,8 @@ for (const tone of ['Light', 'Dark']) test(`settings: the ${tone.toLowerCase()} 
 
 for (const tone of ['light', 'dark']) test(`the ${tone} office design is readable when replying, telling people and setting up`, async ({ page, context }) => {
   await context.addInitScript((chosen) => {
-    localStorage.setItem('smallest-ask:look', 'office');
-    localStorage.setItem('smallest-ask:tone', chosen);
+    localStorage.setItem('shiftle:look', 'office');
+    localStorage.setItem('shiftle:tone', chosen);
   }, tone);
   await begin(page);
   await button(page, 'Add yes or no links').click();

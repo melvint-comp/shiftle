@@ -1,5 +1,5 @@
 {
-  "name": "smallest-ask",
+  "name": "shiftle",
   "deploy": {
     "install": "npm ci",
     "build": "npm run build",
@@ -10,7 +10,7 @@
   // Postgres for the reply links. There are no accounts, so sign-up is off.
   "backend": {
     "auth": {
-      "appName": "Smallest Ask",
+      "appName": "Shiftle",
       "emailAndPassword": { "enabled": false }
     }
   }

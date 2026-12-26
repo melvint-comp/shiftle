@@ -545,7 +545,7 @@ test('the page can be read without JavaScript, and nobody else ever sees that ve
   await plain.goto('/');
   await expect(heading(plain, 'Ask two people')).toBeVisible();
   await expect(plain.getByText('Swap Friday night for Saturday early.')).toBeVisible();
-  await expect(plain.getByRole('link', { name: 'How it works and source code' })).toHaveAttribute('href', 'https://github.com/melvint-comp/smallest-ask');
+  await expect(plain.getByRole('link', { name: 'How it works and source code' })).toHaveAttribute('href', 'https://github.com/melvint-comp/shiftle');
   await shot(plain, '10-plain');
   await plain.context().close();
 
@@ -560,7 +560,7 @@ test('the page can be read without JavaScript, and nobody else ever sees that ve
 
 test('the footer links to how it works', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'How it works and source code' })).toHaveAttribute('href', 'https://github.com/melvint-comp/smallest-ask');
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'How it works and source code' })).toHaveAttribute('href', 'https://github.com/melvint-comp/shiftle');
   await expect(page.locator('.plain-page')).toHaveCount(0);
 });
 

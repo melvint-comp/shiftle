@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type Page, expect, test } from '@playwright/test';
+import { type BrowserContext, type Page, expect, test } from '@playwright/test';
 import { SHORT_TEAM, TWO_SHIFTS } from '../fixtures';
 
 const errors: string[] = [];
@@ -33,9 +33,19 @@ const checkAccess = async (page: Page) => {
 const pasteRota = async (page: Page, text: string) => {
   await page.goto('/');
   await button(page, 'Use your own rota').click();
+  await button(page, /^Paste a rota/).click();
   await page.getByLabel(/Copy it from your spreadsheet/).fill(text);
-  await button(page, 'Replace the rota with this').click();
+  await button(page, 'Use this rota').click();
 };
+const nameWorkplace = async (page: Page) => {
+  await page.getByLabel(/What's your workplace called/).fill('Fern Court');
+  await button(page, 'Show the messages').click();
+};
+const useOffice = (context: BrowserContext, tone: string) => context.addInitScript((chosen) => {
+  localStorage.setItem('smallest-ask:look', 'office');
+  localStorage.setItem('smallest-ask:tone', chosen);
+}, tone);
+const guess = (page: Page) => page.getByRole('region', { name: 'It looks like you need this many people. Is that right?' });
 
 test('a first visitor fixes the example, tells people, and it survives a reload', async ({ page }) => {
   await page.goto('/');
@@ -85,7 +95,17 @@ for (const [name, open] of Object.entries(screens)) {
 test('shifts that stay short are never called covered', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
   await pasteRota(page, SHORT_TEAM);
-  await button(page, 'Done').first().click();
+  // Set the example's stricter rules by hand: 3, 3 and 2 people every day, one of them with a skill.
+  await button(page, 'Change it').click();
+  await expect(heading(page, 'Shifts')).toBeFocused();
+  await page.getByLabel(/A skill some shifts must have/).fill('medication-trained');
+  for (const [shift, need] of [['Early', '3'], ['Late', '3'], ['Night', '2']]) {
+    await page.getByLabel(`${shift}, people needed`).fill(need);
+    await page.getByLabel(`${shift}, medication-trained people needed`).fill('1');
+    for (const off of await page.locator(`button[aria-label*="${shift} runs on"][aria-pressed="false"]`).all().then((all) => all.reverse())) await off.click();
+  }
+  await button(page, 'Done').click();
+  await expect(guess(page)).toHaveCount(0);
   await expect(page.getByText(/^Already short:/)).toBeVisible();
   await button(page, /^Early, Alex, Saturday/).click();
   const truth = page.getByText('This puts Saturday early back to 2 people. Your rules ask for 3, including 1 medication-trained. 6 other upcoming shifts are still short.');
@@ -99,13 +119,14 @@ test('shifts that stay short are never called covered', async ({ page }) => {
   await checkAccess(page);
 });
 
-test('one person can take several shifts, or the manager can spread them out', async ({ page, context }) => {
+test('one person can take several shifts, or the manager can spread them out', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
   await pasteRota(page, TWO_SHIFTS);
-  await button(page, 'Done').first().click();
+  await button(page, "Yes, that's right").click();
   await button(page, /^Early, Alex, Saturday/).click();
   await page.getByLabel('Sunday early').check();
   await expect(heading(page, 'Ask one person')).toBeVisible();
+  await nameWorkplace(page);
   await expect(page.getByText('This asks Bea to change more than one shift. You could spread it out instead.')).toBeVisible();
   await expect(page.getByText('Work Saturday early and Sunday early.', { exact: true })).toBeVisible();
   await expect(page.getByText('Why not someone else?')).toHaveCount(0); // Chidi could too, and is offered below.
@@ -120,7 +141,16 @@ test('one person can take several shifts, or the manager can spread them out', a
   await shot(page, '8-spread-out');
   await button(page, 'Ask only Bea').click();
   await expect(heading(page, 'Ask one person')).toBeFocused();
+  expect(errors).toEqual([]);
+});
 
+test('one person can agree to several shifts on one link', async ({ page, context }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, TWO_SHIFTS);
+  await button(page, "Yes, that's right").click();
+  await button(page, /^Early, Alex, Saturday/).click();
+  await page.getByLabel('Sunday early').check();
+  await nameWorkplace(page);
   await button(page, 'Add a yes or no link').click();
   const phone = await context.newPage();
   await phone.goto((await page.getByRole('link', { name: 'See what Bea sees' }).getAttribute('href'))!);
@@ -139,10 +169,11 @@ test('one person can take several shifts, or the manager can spread them out', a
 test('someone asked for one shift is told when the request changes', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
   await pasteRota(page, TWO_SHIFTS);
-  await button(page, 'Done').first().click();
+  await button(page, "Yes, that's right").click();
   await button(page, /^Early, Alex, Saturday/).click();
   await page.getByLabel('Sunday early').check();
   await button(page, 'Ask Bea and Chidi for one shift each').click();
+  await nameWorkplace(page);
   await button(page, 'Copy message to Chidi').click();
   await button(page, 'Bea said no').click();
   await expect(heading(page, 'Ask one person')).toBeVisible();
@@ -329,27 +360,127 @@ test('a manager brings their own rota, and mistakes are explained', async ({ pag
   await shot(page, '5-setup');
   await expect(page.getByText(`Sam, Tue: "Q" isn't one of your shift codes.`)).toBeVisible();
   await page.getByLabel(/Copy it from your spreadsheet/).fill('Name,Mon,Tue,Wed,Thu,Fri,Sat,Sun\nSam,E,E,L,,,N,N\nAlex,off,L,E,E,AL,,');
-  await button(page, 'Replace the rota with this').click();
+  await button(page, 'Use this rota').click();
   await expect(page.getByText('Your rota is in, with 2 people.')).toBeVisible();
-  await expect(page.getByLabel('Alex, Friday')).toHaveValue('away');
   await page.reload();
   await expect(page.getByRole('rowheader', { name: 'Alex' })).toBeVisible();
   await expect(page.getByText('An example.')).toHaveCount(0);
-  await expect(heading(page, 'Our team')).toBeVisible();
+  await expect(heading(page, 'Your rota')).toBeVisible();
+  await expect(guess(page)).toBeVisible(); // A guess stays a question until it's answered.
+  await button(page, 'Edit your rota').click();
+  await expect(page.getByLabel('Alex, Friday')).toHaveValue('away');
   expect(errors).toEqual([]);
 });
 
-test('replacing a rota can be undone, and removing a person asks first', async ({ page }) => {
+test('starting your own rota shows three choices, and then one box', async ({ page }) => {
   await page.goto('/');
   await button(page, 'Use your own rota').click();
-  await button(page, 'Start with an empty one').click();
+  await expect(page.getByRole('table')).toHaveCount(0); // No grid of menus before there's a rota.
+  await expect(heading(page, 'How would you like to start?')).toBeFocused();
+  await checkAccess(page);
+  await shot(page, '9-start');
+  await button(page, /^Paste a rota/).click();
+  await expect(page.getByLabel(/Copy it from your spreadsheet/)).toBeFocused();
+  await checkAccess(page);
+  await shot(page, '9-paste');
+  expect(errors).toEqual([]);
+});
+
+test('a pasted rota gives a true answer straight away', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, SHORT_TEAM);
+  await expect(guess(page).getByRole('heading')).toBeFocused();
+  await expect(guess(page).getByRole('listitem')).toHaveText([
+    'Early 1 person07:00 to 15:00 Every day', 'Late 1 person14:00 to 22:00 Monday and Tuesday', 'Night 1 person21:45 to 07:15 Wednesday, Friday and Saturday',
+  ]);
+  await expect(guess(page)).toContainText('The week starts on Monday 21 December.');
+  await expect(page.getByText(/^Already short|medication|Larkfield/)).toHaveCount(0);
+  await checkAccess(page);
+  await shot(page, '9-guess');
+  await button(page, "Yes, that's right").click();
+  await expect(guess(page)).toHaveCount(0);
+
+  await button(page, /^Early, Alex, Saturday/).click();
+  await expect(heading(page, "You don't need to ask anyone")).toBeVisible();
+  await expect(page.getByText('There are still enough people on without them.', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the first message waits for the workplace's name", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, SHORT_TEAM);
+  await button(page, "Yes, that's right").click();
+  await button(page, /^Night, Bea, Saturday/).click();
+  await expect(heading(page, /^Ask/)).toBeVisible();
+  await expect(page.getByRole('blockquote')).toHaveCount(0);
+  await expect(button(page, /yes or no link/)).toHaveCount(0);
+  await checkAccess(page);
+  await shot(page, '9-name');
+  await nameWorkplace(page);
+  await expect(page.getByText(/^Hi \w+, it's Fern Court\./).first()).toBeVisible();
+  await expect(heading(page, 'Fern Court')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('an unanswered guess is never hidden, and undoing a paste keeps the text', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, SHORT_TEAM);
+  await button(page, /^Early, Alex, Saturday/).click();
+  await expect(page.getByText(/^Not checked yet: 1 on the early, 1 on the late and 1 on the night, worked out from your rota\./)).toBeVisible();
+  await button(page, 'Alex can work after all').click();
+  await button(page, 'Undo').click();
+  await expect(page.getByLabel(/Copy it from your spreadsheet/)).toHaveValue(SHORT_TEAM);
+  await button(page, 'Back to the example').click();
+  await expect(heading(page, "It's Friday evening. Dana can't work tomorrow.")).toBeVisible();
+});
+
+test("looking at the example keeps the manager's own rota, and a plan in progress", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 18, 40));
+  await pasteRota(page, TWO_SHIFTS);
+  await button(page, "Yes, that's right").click();
+  await button(page, /^Early, Alex, Saturday/).click();
+  await button(page, 'Bea said no').click();
+  await button(page, 'See the example').click();
+  await expect(heading(page, "It's Friday evening. Dana can't work tomorrow.")).toBeVisible();
+  await begin(page); // Reloads the page, so this also checks that it's stored.
+  await button(page, 'Back to your rota').click();
+  await expect(page.getByText('Bea said no. Undo')).toBeVisible();
+  await expect(page.getByRole('rowheader')).toHaveCount(3);
+
+  page.once('dialog', (d) => d.accept());
+  await button(page, 'Settings').click();
+  await button(page, 'Delete my rota from this browser').click();
+  await button(page, 'Back to the rota').click();
+  await expect(button(page, 'Use your own rota')).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('Chidi');
+});
+
+test('a shift on a day the rules leave out is pointed out', async ({ page }) => {
+  await pasteRota(page, SHORT_TEAM);
+  await button(page, "Yes, that's right").click();
+  await button(page, 'Edit your rota').click();
+  await page.getByLabel('Dee, Saturday').selectOption({ label: 'Late' });
+  await expect(page.getByText(/Your rules say there's no Saturday late, but someone is on it\./)).toBeVisible();
+  await button(page, 'Sa: Late runs on Saturdays').click();
+  await expect(page.getByText(/Your rules say/)).toHaveCount(0);
+  await expect(page.getByText(/^Already short/)).toHaveCount(0);
+});
+
+test('starting empty can be undone, and removing a person asks first', async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'Use your own rota').click();
+  await button(page, /^Start empty/).click();
   await expect(page.getByRole('rowheader')).toHaveCount(1);
+  await expect(page.getByText(/^Already short/)).toHaveCount(0);
+  await checkAccess(page);
   await button(page, 'Add a person').click();
   await expect(page.getByLabel('Name', { exact: true }).last()).toBeFocused();
   page.once('dialog', (d) => d.dismiss());
   await button(page, 'Remove New person').click();
   await expect(page.getByRole('rowheader')).toHaveCount(2);
   await button(page, 'Undo').click();
+  await button(page, /^Edit the example/).click();
+  await expect(heading(page, 'Edit the example')).toBeVisible();
   await expect(page.getByRole('rowheader')).toHaveCount(14);
 });
 
@@ -403,6 +534,34 @@ test('the page never scrolls sideways', async ({ page }) => {
   expect(await over()).toBeLessThanOrEqual(0);
   await button(page, 'Use your own rota').click();
   expect(await over()).toBeLessThanOrEqual(0);
+  await pasteRota(page, SHORT_TEAM);
+  expect(await over()).toBeLessThanOrEqual(0);
+  await button(page, 'Change it').click();
+  expect(await over()).toBeLessThanOrEqual(0);
+});
+
+test('the page can be read without JavaScript, and nobody else ever sees that version', async ({ browser, page, baseURL }) => {
+  const plain = await (await browser.newContext({ javaScriptEnabled: false, baseURL })).newPage();
+  await plain.goto('/');
+  await expect(heading(plain, 'Ask two people')).toBeVisible();
+  await expect(plain.getByText('Swap Friday night for Saturday early.')).toBeVisible();
+  await expect(plain.getByRole('link', { name: 'How it works and source code' })).toHaveAttribute('href', 'https://github.com/melvint-comp/smallest-ask');
+  await shot(plain, '10-plain');
+  await plain.context().close();
+
+  // Hold the app back, to see what somebody opening a reply link would see first.
+  await page.route('**/assets/*.js', () => {});
+  for (const path of ['/reply#x', '/']) {
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect(page.locator('.plain-page')).toBeAttached();
+    await expect(page.locator('.plain-page')).toBeHidden();
+  }
+});
+
+test('the footer links to how it works', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'How it works and source code' })).toHaveAttribute('href', 'https://github.com/melvint-comp/smallest-ask');
+  await expect(page.locator('.plain-page')).toHaveCount(0);
 });
 
 for (const tone of ['Light', 'Dark']) test(`settings: the ${tone.toLowerCase()} office design is kept, and its settings and plan are readable`, async ({ page }) => {
@@ -434,11 +593,8 @@ for (const tone of ['Light', 'Dark']) test(`settings: the ${tone.toLowerCase()} 
   expect(errors).toEqual([]);
 });
 
-for (const tone of ['light', 'dark']) test(`the ${tone} office design is readable when replying, telling people and setting up`, async ({ page, context }) => {
-  await context.addInitScript((chosen) => {
-    localStorage.setItem('smallest-ask:look', 'office');
-    localStorage.setItem('smallest-ask:tone', chosen);
-  }, tone);
+for (const tone of ['light', 'dark']) test(`the ${tone} office design is readable when replying and telling people`, async ({ page, context }) => {
+  await useOffice(context, tone);
   await begin(page);
   await button(page, 'Add yes or no links').click();
   const phone = await context.newPage();
@@ -450,9 +606,19 @@ for (const tone of ['light', 'dark']) test(`the ${tone} office design is readabl
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await settle(page);
   await checkAccess(page);
-  await button(page, "I've told everyone").click();
+  expect(errors).toEqual([]);
+});
+
+for (const tone of ['light', 'dark']) test(`the ${tone} office design is readable when setting up`, async ({ page, context }) => {
+  await useOffice(context, tone);
+  await page.goto('/');
   await button(page, 'Use your own rota').click();
   await expect(page.locator('html')).toHaveAttribute('data-tone', tone);
+  await checkAccess(page);
+  await pasteRota(page, SHORT_TEAM);
+  await checkAccess(page);
+  await shot(page, `9-office-${tone}`);
+  await button(page, 'Change it').click();
   await checkAccess(page);
   expect(errors).toEqual([]);
 });

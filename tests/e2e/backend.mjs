@@ -31,4 +31,4 @@ createServer(async (req, res) => {
   } catch (error) {
     reply(400, { message: error.message, code: error.code, details: null, hint: null });
   }
-}).listen(4801, '127.0.0.1');
+}).listen(Number(process.env.TEST_PORT ?? 4800) + 1, '127.0.0.1');

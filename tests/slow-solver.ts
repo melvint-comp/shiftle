@@ -94,6 +94,7 @@ export function slowSolve(
   const at = (day: number, id: string) => 2 * (day * rota.shifts.length + rota.shifts.findIndex((s) => s.id === id));
   const target = places.flatMap(({ day, s }) => {
     const on = rota.people.filter((p) => rota.weeks[p.id][day] === s.id);
+    if (s.days && !s.days.includes(day)) return [0, 0];
     return [Math.min(s.need, on.length), Math.min(s.needSkilled, on.filter((p) => p.skilled).length)];
   });
   const spare = target.map((n) => -n);

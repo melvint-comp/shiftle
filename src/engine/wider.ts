@@ -54,6 +54,20 @@ export function widerPlans(at: Position, most: number, limit: number): { plans: 
   const open = new Map(askable.map((p) => [p, slots.map(({ day }, i) =>
     starts[i] > now && !p.off.includes(day) && !rota.away[p.id]?.includes(day) && !(p.noNights && isNight(shifts[i])))]));
 
+  /** Whether they could work all of `held`, going by hours and days in a row. `added` is the part that's new to them. */
+  const bearable = (person: Person, held: number[], added: number[]) => {
+    const hours = held.reduce((n, s) => n + hoursOf(shifts[s]), 0);
+    if (hours > person.maxHours && hours > weekHours(rota, weeks[person.id])) return false;
+    const worked = Array(7).fill(false);
+    for (const s of held) worked[slots[s].day] = true;
+    return added.every((s) => {
+      let run = 1;
+      for (let d = slots[s].day - 1; d >= 0 && worked[d]; d--) run++;
+      for (let d = slots[s].day + 1; d < 7 && worked[d]; d++) run++;
+      return run <= rota.maxRunDays;
+    });
+  };
+
   /** Every smallest set of shifts this person would have to give up so that they could also work `slot`. */
   const known = new Map<string, number[][]>();
   const waysToAdd = (person: Person, gains: number[], gives: number[], slot: number): number[][] => {
@@ -72,20 +86,7 @@ export function widerPlans(at: Position, most: number, limit: number): { plans: 
       if (clash.some((s) => starts[s] <= now)) return [];
       const kept = mine.filter((s) => !clash.includes(s));
       const added = [...gains, slot];
-      const was = weekHours(rota, weeks[person.id]);
-      const fits = (drop: number[]) => {
-        const held = [...kept.filter((s) => !drop.includes(s)), ...added];
-        const hours = held.reduce((n, s) => n + hoursOf(shifts[s]), 0);
-        if (hours > person.maxHours && hours > was) return false;
-        const worked = Array(7).fill(false);
-        for (const s of held) worked[slots[s].day] = true;
-        return added.every((s) => {
-          let run = 1;
-          for (let d = slots[s].day - 1; d >= 0 && worked[d]; d--) run++;
-          for (let d = slots[s].day + 1; d < 7 && worked[d]; d++) run++;
-          return run <= rota.maxRunDays;
-        });
-      };
+      const fits = (drop: number[]) => bearable(person, [...kept.filter((s) => !drop.includes(s)), ...added], added);
       if (fits([])) return [clash];
       const loose = kept.filter((s) => starts[s] > now);
       const found: number[][] = [];
@@ -160,8 +161,42 @@ export function widerPlans(at: Position, most: number, limit: number): { plans: 
   const joined = new Set<Person>();
   const perDay = [0, 0, 0, 0, 0, 0, 0];
 
+  /**
+   * A shift given up early on can turn out not to matter, once the same person has given up another. Hand back anything
+   * no rule takes from them, and then drop any shift somebody took on only to fill in for that.
+   */
+  const tidied = (): Helper[] => {
+    const plan = team.map((h) => ({ ...h }));
+    const over = [people.slice(), skilled.slice()];
+    const change = ({ person }: Helper, slot: number, by: 1 | -1) => {
+      over[0][slot] += by;
+      if (person.skilled) over[1][slot] += by;
+    };
+    for (let again = true; again;) {
+      again = false;
+      for (const h of plan) {
+        const back = h.gives.find((g) => {
+          const held = [...own.get(h.person)!.filter((s) => s === g || !h.gives.includes(s)), ...h.gains];
+          return h.gains.every((s) => apart(s, g)) && bearable(h.person, held, h.gains);
+        });
+        if (back !== undefined) {
+          h.gives = h.gives.filter((s) => s !== back);
+          change(h, back, 1);
+          again = true;
+        }
+        const spare = h.gains.length > 1 ? h.gains.find((s) => over[0][s] > 0 && (!h.person.skilled || over[1][s] > 0)) : undefined;
+        if (spare !== undefined) {
+          h.gains = h.gains.filter((s) => s !== spare);
+          change(h, spare, -1);
+          again = true;
+        }
+      }
+    }
+    return plan;
+  };
+
   const record = () => {
-    const asks = team.map(askOf);
+    const asks = tidied().map(askOf);
     const burden = asks.reduce((n, a) => n + costOf(a), 0);
     const score = burden - KEEP * asks.filter((a) => prefer.has(keyOf(a))).length;
     const group = asks.map((a) => a.personId).sort().join();

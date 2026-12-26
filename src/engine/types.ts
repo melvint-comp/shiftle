@@ -8,6 +8,8 @@ export interface ShiftType {
   need: number;
   /** How many of the people on shift must hold the key skill. */
   needSkilled: number;
+  /** The days (0 = Monday) it runs. Left out when it runs every day. */
+  days?: number[];
 }
 
 export interface Person {
@@ -31,7 +33,7 @@ export interface Rota {
   place: string;
   /** ISO date of the Monday. */
   weekStart: string;
-  /** Reads as "Ana is ...", for example "medication-trained". */
+  /** Reads as "Ana is ...", for example "medication-trained". Empty means there's no skill rule. */
   skillName: string;
   minRestHours: number;
   maxRunDays: number;
@@ -40,6 +42,8 @@ export interface Rota {
   weeks: Record<string, Week>;
   /** Days this week each person is away: leave, sickness, anything. The reason is never recorded. */
   away: Record<string, number[]>;
+  /** True while the number of people each shift needs is a guess the manager hasn't agreed with yet. */
+  checkNeeds?: boolean;
   /** A fixed clock for the sample rota, in minutes from Monday 00:00. */
   sampleNow?: number;
 }

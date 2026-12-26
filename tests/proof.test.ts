@@ -20,8 +20,10 @@ function* smallRotas(seed = 7): Generator<{ rota: Rota; days: number[]; now: num
     const weeks = Object.fromEntries(people.map((p, i) => [
       p.id, DAY_NAMES.map((_, d) => (d < 4 && rand() < (i ? 0.45 : 0.75) ? 'ELN'[whole(3)] : null)),
     ]));
-    const shifts = [['E', 'Early', 420, 900], ['L', 'Late', 840, 1320], ['N', 'Night', 1305, 1875]].map(([id, name, start, end]) => ({
+    const shifts = [['E', 'Early', 420, 900], ['L', 'Late', 840, 1320], ['N', 'Night', 1305, 1875]].map(([id, name, start, end], i) => ({
       id, name, code: id, start, end, need: 1 + whole(2), needSkilled: rand() < 0.4 ? 1 : 0,
+      // In a quarter of them, each shift has a different day when it doesn't run.
+      ...(n % 4 === 1 && { days: [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== (n + i) % 4) }),
     })) as Rota['shifts'];
     const away: Rota['away'] = rand() < 0.3 ? { p1: [0, 1, 2, 3].filter((d) => !weeks.p1[d]).slice(0, 1) } : {};
     // A third of them are checked on Tuesday at noon, when some shifts have already started.

@@ -16,6 +16,13 @@ export const slotStart = (rota: Rota, slot: Slot) => slot.day * DAY + shiftOf(ro
 export const slotName = (rota: Rota, slot: Slot) =>
   `${DAY_NAMES[slot.day]} ${shiftOf(rota, slot.shiftId).name.toLowerCase()}`;
 
+/** How many people a shift needs that day, and how many of them with the key skill. */
+export function needOf(rota: Rota, slot: Slot): { people: number; skilled: number } {
+  const { need, needSkilled, days } = shiftOf(rota, slot.shiftId);
+  if (days && !days.includes(slot.day)) return { people: 0, skilled: 0 };
+  return { people: need, skilled: rota.skillName.trim() ? needSkilled : 0 };
+}
+
 export const weekHours = (rota: Rota, week: Week) =>
   week.reduce((sum, id) => sum + (id ? hoursOf(shiftOf(rota, id)) : 0), 0);
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addAsks, confirmRequest, createRequest, linksAvailable, requestStatus, standDownRequest, withdrawAsks } from '../backend/asks';
-import { DAY_NAMES, burdenOf, gains, gives, slotName, slotStart, weekAfter } from '../engine/rules';
+import { burdenOf, gains, gives, slotName, slotStart, weekAfter } from '../engine/rules';
 import { askKey, whyNotAlone } from '../engine/solve';
-import type { Ask, RepairResult, Rota, Slot } from '../engine/types';
+import type { Ask, RepairResult, Rota } from '../engine/types';
 import { COUNT, type Ending, coverSentence, leavingShort, minimumSentence, tradeOff } from '../cover';
 import { type Case, askedBefore, offered, strandedAsks, underWay } from '../store';
-import { askMessage, firstName, linkLabel, listNames, nameOf } from '../words';
+import { askMessage, describeAsk, firstName, linkLabel, listNames, nameOf } from '../words';
 import { Message } from './Message';
 
 interface Props {
@@ -14,6 +14,7 @@ interface Props {
   open: Case;
   result: RepairResult;
   update: (change: (c: Case) => Case) => void;
+  onPlace: (place: string) => void;
   /** Whose changes go ahead, or null if the absence is called off. */
   onEnd: (working: Ask[] | null) => void;
 }
@@ -21,7 +22,7 @@ interface Props {
 const linkFor = (token: string) => `${location.origin}/reply#${token}`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export function Panel({ rota, now, open, result, update, onEnd }: Props) {
+export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props) {
   const { absence, accepted, out, contacted, links, manage } = open;
   const plans = offered(open, result);
   const plan = plans[open.choice];
@@ -214,6 +215,7 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
   const started = underWay(open) || declined.length > 0;
   const done = result.gaps.length === 0;
   const stuck = !done && result.plans.length === 0;
+  const nameless = !rota.place.trim();
   const several = live.length > 1;
 
   let title: string;
@@ -268,7 +270,9 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
         </div>
       )}
 
-      {linksAvailable && unlinked.length > 0 && (
+      {nameless && pending.length > 0 && <PlaceForm onPlace={onPlace} />}
+
+      {linksAvailable && !nameless && unlinked.length > 0 && (
         <div className="links">
           <button type="button" className="main" disabled={linkState === 'working'} onClick={makeLinks}>
             {linkState === 'working' ? 'Adding links' : unlinked.length === 1 ? 'Add a yes or no link' : 'Add yes or no links'}
@@ -285,7 +289,7 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
           {accepted.map((a, i) => (
             <li key={askKey(a)} className="ask">
               <h3><span className="step agreed" aria-hidden="true">{i + 1}</span>{nameOf(rota, a.personId)} <span className="verdict">said yes</span></h3>
-              <p>{describe(rota, a)}</p>
+              <p>{describeAsk(rota, a)}</p>
               <button type="button" className="plain" onClick={() => reopen(a.personId)}>Undo {nameOf(rota, a.personId)}'s yes</button>
             </li>
           ))}
@@ -298,14 +302,14 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
             return (
               <li key={key} className="ask">
                 <h3><span className="step" aria-hidden="true">{accepted.length + i + 1}</span>{person.name}</h3>
-                <p>{describe(rota, a)}</p>
+                <p>{describeAsk(rota, a)}</p>
                 <p className="cost">
                   {capital(listNames(burdenOf(rota, person, week, a, now).map((i) => i.why)))}. That makes {weekAfter(rota, person, week, a)}.
                 </p>
-                <Message
+                {!nameless && <Message
                   to={person.name} text={askMessage(rota, a, several, link && linkFor(link.token), askedBefore(open, a))}
                   onUsed={() => update((c) => ({ ...c, contacted: { ...c.contacted, [key]: a } }))}
-                />
+                />}
                 {link && (
                   <p className="note">
                     {offline ? "Can't check for replies right now, so mark the answer here." : resting ? 'Paused checking for replies. Tap anywhere to check again.' : `Waiting for ${person.name}. You can also mark the answer here.`}{' '}
@@ -389,12 +393,16 @@ export function Panel({ rota, now, open, result, update, onEnd }: Props) {
   );
 }
 
-function describe(rota: Rota, ask: Ask): string {
-  if (ask.more) {
-    const names = (slots: Slot[]) => listNames(slots.map((s) => slotName(rota, s)));
-    return `Work ${names(gains(ask))}.${ask.from ? ` Give up ${names(gives(ask))}.` : ''}`;
-  }
-  if (!ask.from) return `Work ${slotName(rota, ask.to)}.`;
-  if (ask.from.day === ask.to.day) return `Move from ${slotName(rota, ask.from)} to the ${slotName(rota, ask.to).slice(DAY_NAMES[ask.to.day].length + 1)}.`;
-  return `Swap ${slotName(rota, ask.from)} for ${slotName(rota, ask.to)}.`;
+/** Nobody should get a message from "Our team", so this comes before the first one. */
+function PlaceForm({ onPlace }: { onPlace: (place: string) => void }) {
+  const [text, setText] = useState('');
+  return (
+    <form className="naming" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onPlace(text.trim()); }}>
+      <label htmlFor="place">What's your workplace called? Each message starts with it.</label>
+      <div className="row">
+        <input id="place" value={text} maxLength={60} autoComplete="organization" onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="main" disabled={!text.trim()}>Show the messages</button>
+      </div>
+    </form>
+  );
 }

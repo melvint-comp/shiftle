@@ -1,4 +1,4 @@
-import { gives, shiftOf, slotName, slotStart } from './engine/rules';
+import { gives, needOf, slotName, slotStart } from './engine/rules';
 import { MAX_ASKS, applyPlan, existingShortfalls, gapsAfter } from './engine/solve';
 import type { Absence, Ask, Gap, Plan, RepairResult, Rota } from './engine/types';
 import { listNames, nameOf } from './words';
@@ -28,11 +28,11 @@ export function coverSentence(rota: Rota, absence: Absence, asks: Ask[], now: nu
 
 function ownShift(rota: Rota, { slot, people, skilled }: Gap): string {
   const name = slotName(rota, slot);
-  const { need } = shiftOf(rota, slot.shiftId);
+  const need = needOf(rota, slot);
   if (!people) return `${name} would still be short of ${skilled} ${rota.skillName} ${skilled === 1 ? 'person' : 'people'}.`;
-  const have = need - people;
-  const skill = skilled ? `, including ${shiftOf(rota, slot.shiftId).needSkilled} ${rota.skillName}` : '';
-  return `This puts ${name} back to ${have} ${have === 1 ? 'person' : 'people'}. Your rules ask for ${need}${skill}.`;
+  const have = need.people - people;
+  const skill = skilled ? `, including ${need.skilled} ${rota.skillName}` : '';
+  return `This puts ${name} back to ${have} ${have === 1 ? 'person' : 'people'}. Your rules ask for ${need.people}${skill}.`;
 }
 
 /**

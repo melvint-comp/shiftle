@@ -182,7 +182,7 @@ export function Board({ rota, now, editing, absence, asks, agreed, onPick, onEdi
               <tr key={p.id} className={absence && (absence.personId === p.id || asks.some((a) => a.personId === p.id)) ? 'involved' : ''}>
                 <th scope="row">
                   {p.name}
-                  {p.skilled && <span className="skill" title={`${p.name} is ${rota.skillName}`}><span className="sr">, {rota.skillName}</span></span>}
+                  {p.skilled && rota.skillName.trim() && <span className="skill" title={`${p.name} is ${rota.skillName}`}><span className="sr">, {rota.skillName}</span></span>}
                 </th>
                 {DAY_NAMES.map((d, day) => <td key={d}>{cell(p.id, p.name, day)}</td>)}
               </tr>

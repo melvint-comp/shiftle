@@ -1,4 +1,4 @@
-import { DAY, DAY_NAMES, gains, gives, isNight, shiftOf } from './engine/rules';
+import { DAY, DAY_NAMES, gains, gives, isNight, shiftOf, slotName } from './engine/rules';
 import type { Ask, Rota, Slot } from './engine/types';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -37,6 +37,13 @@ export function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** "every day", "Monday to Friday" or "Monday, Wednesday and Friday" */
+export function listDays(days: number[]): string {
+  if (days.length === 7) return 'every day';
+  const [first, last] = [days[0], days[days.length - 1]];
+  return days.length > 2 && last - first === days.length - 1 ? `${DAY_NAMES[first]} to ${DAY_NAMES[last]}` : listNames(days.map((d) => DAY_NAMES[d]));
+}
+
 const longSlots = (rota: Rota, slots: Slot[]) => listNames(slots.map((s) => longSlot(rota, s)));
 
 /** The database keeps at most this much for each side of a request. */
@@ -64,7 +71,7 @@ export function askMessage(rota: Rota, ask: Ask, others: boolean, link?: string,
   const swap = ask.from ? ` instead of ${longSlots(rota, gives(ask))}` : '';
   const wait = others || ask.from ? " Please keep to your usual shifts until I confirm." : '';
   const reply = link ? `Tap to say yes or no: ${link}` : 'Could you let me know either way?';
-  return `Hi ${firstName(nameOf(rota, ask.personId))}, it's ${rota.place}. ${again ? 'This replaces my last message. ' : ''}Could you work ${longSlots(rota, gains(ask))}${swap}? It's fine to say no.${wait}\n${reply}`;
+  return `Hi ${firstName(nameOf(rota, ask.personId))}${rota.place.trim() && `, it's ${rota.place.trim()}`}. ${again ? 'This replaces my last message. ' : ''}Could you work ${longSlots(rota, gains(ask))}${swap}? It's fine to say no.${wait}\n${reply}`;
 }
 
 export function confirmMessage(rota: Rota, ask: Ask): string {
@@ -81,4 +88,15 @@ export function nowIn(rota: Rota, date = new Date()): number {
   const [y, m, d] = rota.weekStart.split('-').map(Number);
   const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return ((today - Date.UTC(y, m - 1, d)) / 86_400_000) * DAY + date.getHours() * 60 + date.getMinutes();
+}
+
+/** What somebody would be doing, in one line. */
+export function describeAsk(rota: Rota, ask: Ask): string {
+  if (ask.more) {
+    const names = (slots: Slot[]) => listNames(slots.map((s) => slotName(rota, s)));
+    return `Work ${names(gains(ask))}.${ask.from ? ` Give up ${names(gives(ask))}.` : ''}`;
+  }
+  if (!ask.from) return `Work ${slotName(rota, ask.to)}.`;
+  if (ask.from.day === ask.to.day) return `Move from ${slotName(rota, ask.from)} to the ${slotName(rota, ask.to).slice(DAY_NAMES[ask.to.day].length + 1)}.`;
+  return `Swap ${slotName(rota, ask.from)} for ${slotName(rota, ask.to)}.`;
 }

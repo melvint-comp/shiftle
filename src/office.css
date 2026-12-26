@@ -141,7 +141,10 @@
 [data-look='office'] .setup h2 { font-size: 1.375rem; }
 [data-look='office'] :is(.setup h3, .setup.settings h2) { font-size: 1.0625rem; }
 [data-look='office'] .setup :is(input:not([type='checkbox'], [type='radio']), textarea), [data-look='office'] .off button { background: var(--board); border-color: var(--edge); border-radius: 0; }
-[data-look='office'] .off button { margin-right: -1px; }
+[data-look='office'] .naming input { background: var(--board); border-color: var(--edge); border-radius: 0; }
+[data-look='office'] .start span { color: var(--agreed); font-weight: 600; }
+[data-look='office'] .start.first span { font-size: 1.25rem; font-weight: 600; }
+[data-look='office'] .off button, [data-look='office'] .controls .off button { margin-right: -1px; }
 [data-look='office'] .off button[aria-pressed='true'] { background: var(--ink); color: var(--board); }
 [data-look='office'] .look { border-width: 1px; border-radius: 0; }
 [data-look='office'] .look[aria-pressed='true'] { border-color: var(--agreed); box-shadow: inset 0 0 0 1px var(--agreed); }

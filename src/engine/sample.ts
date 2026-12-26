@@ -50,14 +50,11 @@ export function sampleRota(today = new Date()): Rota {
   };
 }
 
-/** A blank rota that keeps the shifts and rules already set. */
-export const emptyRota = (from: Rota, today = new Date()): Rota => {
-  const { sampleNow: _clock, ...rest } = from;
-  const id = `p${Date.now().toString(36)}`;
-  return {
-    ...rest, place: 'Our team', weekStart: mondayOf(today),
-    people: [newPerson(id, 'First person')], weeks: { [id]: Array(7).fill(null) }, away: {},
-  };
-};
+/** Where a manager's own rota starts: usual shift times and rest rules, and nothing about the example's staffing or skill. */
+export const blankRota = (today = new Date()): Rota => ({
+  place: '', weekStart: mondayOf(today), skillName: '', minRestHours: 11, maxRunDays: 5,
+  shifts: DEFAULT_SHIFTS.map((s) => ({ ...s, need: 1, needSkilled: 0, days: [] })),
+  people: [], weeks: {}, away: {}, checkNeeds: true,
+});
 
 export const SAMPLE_ABSENCE = { personId: 'dana', days: [5] };

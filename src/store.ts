@@ -29,10 +29,15 @@ export interface Closing {
   notes: { name: string; text: string }[];
 }
 
-export interface Saved {
+export interface Screen {
   rota: Rota;
   open: Case | null;
   closing: Closing | null;
+}
+
+export interface Saved extends Screen {
+  /** The manager's own rota, exactly as they left it, while they look at the example. */
+  mine?: Screen;
 }
 
 const KEY = 'smallest-ask:v2';
@@ -71,10 +76,11 @@ export function strandedAsks(c: Case, live: Ask[]): Ask[] {
 export const askedBefore = (c: Case, ask: Ask) =>
   Object.values(c.contacted).some((a) => a.personId === ask.personId && askKey(a) !== askKey(ask));
 
-function looksRight(value: unknown): value is Saved {
-  const rota = (value as Saved | null)?.rota;
+function looksRight(value: unknown): value is Screen {
+  const rota = (value as Screen | null)?.rota;
   if (!rota || !Array.isArray(rota.people) || !Array.isArray(rota.shifts) || !rota.away) return false;
   if (!/^\d{4}-\d\d-\d\d$/.test(rota.weekStart)) return false;
+  if (!rota.shifts.every((s) => s.days === undefined || Array.isArray(s.days))) return false;
   const ids = new Set(rota.shifts.map((s) => s.id));
   return rota.people.every((p) => {
     const week = rota.weeks?.[p.id];
@@ -85,7 +91,10 @@ function looksRight(value: unknown): value is Saved {
 export function load(): Saved {
   try {
     const value = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (looksRight(value)) return value;
+    if (looksRight(value)) {
+      const { mine } = value as Saved;
+      return { ...value, mine: looksRight(mine) ? mine : undefined };
+    }
   } catch {
     // Unreadable or blocked storage: start from the example.
   }

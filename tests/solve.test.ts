@@ -216,6 +216,22 @@ describe('someone off for most of the week, in a big team', () => {
   });
 });
 
+describe('a plan where somebody changes several shifts', () => {
+  it('never takes away a shift they could have kept', () => {
+    // b must give up Thursday's night to take Thursday's late. Once that's gone, b has the hours to keep Monday's early.
+    const shifts = SHIFTS.map((s) => ({ ...s, need: { E: 1, L: 2, N: 2 }[s.id]!, needSkilled: s.id === 'L' ? 0 : 1, days: [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== { E: 1, L: 2, N: 3 }[s.id]) }));
+    const r = rota([
+      [person('sick', { maxHours: 32 }), 'LEE'], [person('a', { maxHours: 32 }), '-NNL'],
+      [person('b', { maxHours: 24, noNights: true, off: [0], helped: ['2026-12-14'] }), 'E--N'],
+      [person('c', { maxHours: 16, skilled: true }), 'EL'], [person('d', { maxHours: 16, skilled: true }), '--N'],
+    ], { shifts, maxRunDays: 3 });
+    const { plans } = repair({ rota: r, absence: { personId: 'sick', days: [0, 1, 2] }, now: BEFORE });
+    const after = applyPlan(r, { personId: 'sick', days: [0, 1, 2] }, plans[0].asks);
+    expect(plans[0].asks.map((a) => a.personId).sort()).toEqual(['a', 'b']);
+    expect(after.weeks.b).toEqual(['E', null, 'E', 'L', null, null, null]);
+  });
+});
+
 describe('planning again after people have been messaged', () => {
   it('keeps them in the plan when an equally small one allows it, even if it asks a little more', () => {
     // Eight people could take the early. h has helped lately, so is the last anyone would choose, but has already been asked.

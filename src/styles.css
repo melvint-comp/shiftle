@@ -41,6 +41,13 @@ a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* The page as it is without JavaScript */
+[data-js] .plain-page { display: none; }
+.plain-page main { display: grid; gap: 14px; padding-block: 32px 48px; }
+.plain-page :is(p, ul, ol) { max-width: 70ch; }
+.plain-page h2 { margin-top: 18px; font-size: 1.5rem; }
+.plain-page :is(ul, ol) { padding-left: 24px; }
+
 /* Page frame */
 .top, main, footer { max-width: 1320px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 40px); }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; padding-block: 16px 8px; }
@@ -198,7 +205,7 @@ input[type='checkbox'] { width: 20px; height: 20px; margin: 0; accent-color: var
 @media (min-width: 960px) { .block:not(.wide) { grid-template-columns: 272px minmax(0, 1fr); } }
 textarea, .setup input:not([type='checkbox'], [type='radio']) { border: 1px solid #6f8596; border-radius: 6px; padding: 8px 10px; background: #fff; min-height: 44px; }
 textarea { display: block; width: 100%; tab-size: 8; }
-textarea::placeholder { color: var(--faded); }
+::placeholder { color: var(--faded); opacity: 1; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 20px; width: 100%; align-items: end; }
 .fields label { display: grid; gap: 4px; }
 .fields input { width: 100%; }
@@ -216,11 +223,29 @@ textarea::placeholder { color: var(--faded); }
 .off { white-space: nowrap; }
 .off button { min-width: 34px; min-height: 34px; margin-right: 3px; padding: 0 4px; border: 1px solid #6f8596; border-radius: 5px; background: #fff; }
 .off button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.controls .off button { min-width: 32px; margin-right: 2px; }
 .finish { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 
 footer { padding-block: 40px 32px; color: var(--on-wall-faded); font-size: 0.9375rem; display: grid; gap: 10px 56px; }
 @media (min-width: 900px) { footer { grid-template-columns: 1fr 1fr; } }
 footer p { max-width: 75ch; }
+
+/* Starting your own rota */
+.setup h2, .setup h3 { outline: none; }
+.starts { display: grid; margin-top: 24px; border-top: 1px solid var(--line); }
+.start { display: block; width: 100%; padding: 18px 4px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); }
+.start span { display: block; font-size: 1.1875rem; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.start:hover { background: var(--hover); }
+.start:hover span { text-decoration-thickness: 3px; }
+.start.first span { font-size: 1.5rem; font-weight: 800; }
+.needs { list-style: none; border-top: 1px solid var(--line); }
+.needs li { display: grid; grid-template-columns: auto 1fr; gap: 0 16px; padding-block: 9px; border-bottom: 1px solid var(--line); }
+.needs span { color: var(--faded); font-size: 0.9375rem; }
+.needs li > :nth-child(odd) { white-space: nowrap; }
+.needs li > :nth-child(even) { text-align: right; }
+.naming { display: grid; gap: 8px; }
+.naming label { font-weight: 700; }
+.naming input { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #6f8596; border-radius: 6px; background: var(--board); }
 
 /* Settings */
 .gear { gap: 8px; }

@@ -1,4 +1,4 @@
-import { applyAsk, brokenRules, burdenOf, gains, gives, slotKey, slotName, slotStart } from './rules';
+import { applyAsk, brokenRules, burdenOf, gains, gives, needOf, slotKey, slotName, slotStart } from './rules';
 import type { Absence, Ask, Gap, Person, Plan, RepairInput, RepairResult, Rota, Slot, Week, WhyNot } from './types';
 import { type Position, widerPlans } from './wider';
 
@@ -50,12 +50,9 @@ function situationOf({ rota, absence, accepted = [], declined = [] }: RepairInpu
   const before = coverageOf(rota, rota.weeks);
   const target: Coverage = new Map(
     slots.map((slot) => {
-      const shift = rota.shifts.find((s) => s.id === slot.shiftId)!;
+      const need = needOf(rota, slot);
       const had = before.get(slotKey(slot))!;
-      return [
-        slotKey(slot),
-        { people: Math.min(shift.need, had.people), skilled: Math.min(shift.needSkilled, had.skilled) },
-      ];
+      return [slotKey(slot), { people: Math.min(need.people, had.people), skilled: Math.min(need.skilled, had.skilled) }];
     }),
   );
   const weeks = { ...rota.weeks, [absence.personId]: without(rota.weeks[absence.personId], absence.days) };
@@ -315,14 +312,14 @@ export const gapsAfter = (rota: Rota, absence: Absence, accepted: Ask[]): Gap[] 
 /** Shifts below their staffing level. */
 export function existingShortfalls(rota: Rota): Gap[] {
   const slots = allSlots(rota);
-  const target: Coverage = new Map(
-    slots.map((slot) => {
-      const s = rota.shifts.find((x) => x.id === slot.shiftId)!;
-      return [slotKey(slot), { people: s.need, skilled: s.needSkilled }];
-    }),
-  );
+  const target: Coverage = new Map(slots.map((slot) => [slotKey(slot), needOf(rota, slot)]));
   return gapsIn({ slots, target, cover: coverageOf(rota, rota.weeks) });
 }
+
+/** Shifts with somebody on them, on a day the rules say they don't run. If that person drops out, nobody would be asked. */
+export const unplannedShifts = (rota: Rota): Slot[] =>
+  allSlots(rota).filter(({ day, shiftId }) =>
+    rota.shifts.find((s) => s.id === shiftId)!.days?.includes(day) === false && rota.people.some((p) => rota.weeks[p.id][day] === shiftId));
 
 /** The rota once everyone has agreed. The absent person is marked away, so nobody asks them to cover those days. */
 export function applyPlan(rota: Rota, absence: Absence, asks: Ask[]): Rota {

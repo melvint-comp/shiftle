@@ -18,6 +18,8 @@ Absences take real time. In a general workforce survey cited by [researchers at 
 
 **Who it's for:** people who run the rota for a small team with real constraints. It was designed around care homes of about 10 to 60 staff. Clinics, kitchens and volunteer rotas have a similar problem.
 
+**Where it comes from:** the person behind Shiftle has been asked to cover, and has had to find cover for university club events. They also build automations and help companies make deals. Automation makes it easy to message everyone. The harder and more useful part is working out who *not* to message.
+
 ## What It Does
 
 1. **Tap the shift that needs cover.** You get the plan that asks the fewest people, drawn on the rota. If that means one person taking several shifts, you can spread them out over more people instead. That includes chains, where one person's swap opens a gap that somebody else fills.

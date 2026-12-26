@@ -18,7 +18,7 @@ Absences take real time. In a general workforce survey cited by [researchers at 
 
 **Who it's for:** people who run the rota for a small team with real constraints. It was designed around care homes of about 10 to 60 staff. Clinics, kitchens and volunteer rotas have a similar problem.
 
-**Where it comes from:** the person behind Shiftle has been asked to cover, and has had to find cover for university club events. They also build automations and help companies make deals. Automation makes it easy to message everyone. The harder and more useful part is working out who *not* to message.
+**Where it comes from:** the person behind Shiftle has been asked to cover, and has had to find cover for university club events. They also build automations with n8n, Databricks and PikaPods, and help companies make deals. Automation makes it easy to message everyone. The harder and more useful part is working out who *not* to message.
 
 ## What It Does
 

@@ -41,7 +41,7 @@ This is what the references changed:
 | Reference | What it changed |
 |---|---|
 | `SKILL.md` | Chose Gen 3 over Gen 2 |
-| `backend-environments.md` | The free backend pauses after 7 days without use, so the rota and the search were designed to run without it. Later, it's also why there's [a job that keeps the backend awake](../testing-plan.md#3-keep-it-running-while-its-judged) (commit `e72a918`) |
+| `backend-environments.md` | The free backend pauses after 7 days without use, so the rota and the search were designed to run without it. Later, it's also why there's [a job that keeps the backend awake](../testing-plan.md#3-keep-it-running-while-its-judged) (commit `a351cf0`) |
 | `backend-auth-grants-rls.md`, `backend-auth-policies.md` | The public can't read the tables. Functions use `security definer` with an empty `search_path`, and private helpers have their own schema |
 | `backend-migrations-create.md` | The migration's file name and format |
 | `backend-page-with-login.md` | How `vite.config.ts` passes the backend's address and public key to the browser |

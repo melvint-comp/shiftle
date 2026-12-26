@@ -105,6 +105,7 @@ function move(cover: Coverage, person: Person, ask: Ask, direction: 1 | -1) {
 
 export const askKey = (a: Ask) => `${a.personId}>${gains(a).map(slotKey).join('+')}<${gives(a).map(slotKey).join('+')}`;
 const planKey = (asks: Ask[]) => asks.map(askKey).sort().join('|');
+const groupOf = (asks: Ask[]) => asks.map((a) => a.personId).sort().join('|');
 
 interface Option {
   person: Person;
@@ -127,7 +128,7 @@ interface Option {
  * because one person taking two shifts is a bigger thing to ask, and the choice is the manager's.
  *
  * A long absence can have hundreds of thousands of equally small plans. Only the gentlest
- * MAX_PLANS are kept, and a branch is dropped once it can't be gentler than those.
+ * MAX_PLANS are kept, each with different people, and a branch is dropped once it can't be gentler than those.
  */
 export function repair(input: RepairInput): RepairResult {
   const { rota, now, prefer = [] } = input;
@@ -173,7 +174,7 @@ export function repair(input: RepairInput): RepairResult {
   const used = new Set<Person>();
   const preferred = new Set(prefer);
   // Plans found so far that keep the same number of preferred asks, and how many more are wanted.
-  let batch: (Plan & { key: string })[] = [];
+  let batch: (Plan & { key: string; group: string })[] = [];
   let room = MAX_PLANS;
 
   const pick = (o: Option) => {
@@ -187,13 +188,15 @@ export function repair(input: RepairInput): RepairResult {
     used.delete(o.person);
   };
 
+  // The same people can often swap round in several ways. Only the gentlest is worth offering.
   const record = (burden: number) => {
     const asks = chosen.map((o) => o.ask);
-    const key = planKey(asks);
-    if (batch.some((p) => p.key === key)) return;
-    batch.push({ asks, burden, key });
-    batch.sort((a, b) => a.burden - b.burden || a.key.localeCompare(b.key));
-    batch.length = Math.min(batch.length, room);
+    const [key, group] = [planKey(asks), groupOf(asks)];
+    if (plans.some((p) => groupOf(p.asks) === group)) return;
+    const same = batch.find((p) => p.group === group);
+    if (same && (same.burden - burden || same.key.localeCompare(key)) <= 0) return;
+    batch = [...batch.filter((p) => p !== same), { asks, burden, key, group }]
+      .sort((a, b) => a.burden - b.burden || a.key.localeCompare(b.key)).slice(0, room);
   };
 
   /** `left` is how many more people to ask, `total` how many places are still empty. */

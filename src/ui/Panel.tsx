@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addAsks, confirmRequest, createRequest, linksAvailable, requestStatus, standDownRequest, withdrawAsks } from '../backend/asks';
+import { addAsks, answerAsk, confirmRequest, createRequest, linksAvailable, requestStatus, withdrawAsks } from '../backend/asks';
 import { burdenOf, gains, gives, slotName, slotStart, weekAfter } from '../engine/rules';
 import { askKey, whyNotAlone } from '../engine/solve';
 import type { Ask, RepairResult, Rota } from '../engine/types';
-import { COUNT, type Ending, coverSentence, leavingShort, minimumSentence, tradeOff } from '../cover';
-import { type Case, askedBefore, offered, strandedAsks, underWay } from '../store';
+import { COUNT, type Ending, WEEK_LIMIT, coverSentence, leavingShort, minimumSentence, nearAnotherWeek, tradeOff, whyHeading } from '../cover';
+import { type Case, askedBefore, offered, retire, showing, strandedAsks, underWay } from '../store';
 import { askMessage, describeAsk, firstName, linkLabel, listNames, nameOf } from '../words';
 import { Message } from './Message';
 
@@ -15,22 +15,23 @@ interface Props {
   result: RepairResult;
   update: (change: (c: Case) => Case) => void;
   onPlace: (place: string) => void;
-  /** Whose changes go ahead, or null if the absence is called off. */
-  onEnd: (working: Ask[] | null) => void;
+  /** Whose changes go ahead, or null if the absence is called off. `behind` means their links couldn't be updated. */
+  onEnd: (working: Ask[] | null, behind?: boolean) => void;
 }
 
 const linkFor = (token: string) => `${location.origin}/reply#${token}`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props) {
-  const { absence, accepted, out, contacted, links, manage } = open;
+  const { absence, accepted, out, contacted, links, manage, retired } = open;
   const plans = offered(open, result);
-  const plan = plans[open.choice];
+  const plan = showing(open, result);
   const pending = plan?.asks ?? [];
   const who = nameOf(rota, absence.personId);
   const heading = useRef<HTMLHeadingElement>(null);
   const [linkState, setLinkState] = useState<'idle' | 'working' | 'failed'>('idle');
   const [offline, setOffline] = useState(false);
+  const [behind, setBehind] = useState(false);
   const [resting, setResting] = useState(false);
   const [ending, setEnding] = useState(false);
   const [news, setNews] = useState('');
@@ -65,15 +66,11 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
 
   /** Puts someone back in the running, after a slip or a change of heart. Any old link stops counting. */
   const reopen = (personId: string) => {
-    const mine = Object.entries(links).filter(([key]) => key.startsWith(`${personId}>`));
-    if (manage && mine.length) withdrawAsks(manage, mine.map(([, l]) => l.ref)).catch(() => setOffline(true));
     setNews(`${nameOf(rota, personId)} is back in the plan's options.`);
     update((c) => {
       const { [personId]: _was, ...rest } = c.out;
-      return replan({
-        ...c, out: rest, accepted: c.accepted.filter((a) => a.personId !== personId),
-        links: Object.fromEntries(Object.entries(c.links).filter(([key]) => !key.startsWith(`${personId}>`))),
-      });
+      const mine = Object.keys(c.links).filter((key) => key.startsWith(`${personId}>`));
+      return replan(retire({ ...c, out: rest, accepted: c.accepted.filter((a) => a.personId !== personId) }, mine));
     });
     toHeading();
   };
@@ -81,12 +78,39 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
   const live = [...pending, ...accepted];
   const stranded = strandedAsks(open, live);
 
-  // Links for asks the plan has moved on from should say so.
+  // Links for asks the plan has moved on from should say so, and keep saying so if the plan changes back.
   const liveKeys = new Set(live.map(askKey));
-  const dropped = Object.entries(links).filter(([key]) => !liveKeys.has(key)).map(([, l]) => l.ref).join(',');
+  const dropped = Object.keys(links).filter((key) => !liveKeys.has(key)).join('|');
   useEffect(() => {
-    if (manage && dropped) withdrawAsks(manage, dropped.split(',')).catch(() => setOffline(true));
-  }, [manage, dropped]);
+    if (dropped) update((c) => retire(c, dropped.split('|')));
+  }, [dropped, update]);
+
+  const untold = (retired ?? []).filter((l) => !l.told);
+  // A no given to the manager in person is recorded on the link as well, so the page can thank them for it.
+  const saidNo = untold.filter((l) => out[l.personId] === 'no').map((l) => l.token).join();
+  const old = untold.map((l) => l.ref).join();
+  useEffect(() => {
+    if (!manage || !old) return setBehind(false);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refs = old.split(',');
+    const tell = async () => {
+      try {
+        await Promise.all((saidNo ? saidNo.split(',') : []).map((token) => answerAsk(token, false)));
+        await withdrawAsks(manage, refs);
+        if (!stopped) update((c) => ({ ...c, retired: c.retired?.map((l) => (refs.includes(l.ref) ? { ...l, told: true } : l)) }));
+      } catch {
+        if (stopped) return;
+        setBehind(true);
+        timer = setTimeout(tell, 15_000);
+      }
+    };
+    void tell();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [manage, old, saidNo, update]);
 
   // Collect replies while anyone with a link might still answer, or take back a yes.
   const watching = Boolean(manage && live.some((a) => links[askKey(a)]));
@@ -181,33 +205,26 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
   };
 
   const finish = async () => {
+    if (!manage || !accepted.length) return onEnd(accepted);
     setEnding(true);
-    if (manage) {
-      try {
-        const refs = accepted.flatMap((a) => links[askKey(a)]?.ref ?? []);
-        if (!(await confirmRequest(manage, refs))) {
-          await collect();
-          setEnding(false);
-          return;
-        }
-      } catch {
-        // The reply service is down. The manager still has everyone's answer, and tells them next.
+    let late = false;
+    try {
+      const refs = accepted.flatMap((a) => links[askKey(a)]?.ref ?? []);
+      if (!(await confirmRequest(manage, refs))) {
+        await collect();
+        setEnding(false);
+        return;
       }
+      // Confirming also succeeds when the links have run out, and then they can't say so.
+      const status = await requestStatus(manage);
+      late = !status || status.expired || status.outcome !== 'confirmed';
+    } catch {
+      // The reply service is down. The manager still has everyone's answer, and tells them next.
+      late = true;
     }
-    onEnd(accepted);
+    onEnd(accepted, late);
   };
-  const cancel = () => {
-    if (manage) standDownRequest(manage).catch(() => {});
-    onEnd(null);
-  };
-  /** Stops at a dead end. Anyone who isn't working after all has to see that on their link too. */
-  const leaveShort = async ({ working }: Ending) => {
-    if (working.length || !accepted.length) return finish();
-    setEnding(true);
-    // If the reply service is down, the manager still has a message to send them.
-    if (manage) await standDownRequest(manage).catch(() => {});
-    onEnd([]);
-  };
+  const leaveShort = ({ working }: Ending) => (working.length ? finish() : onEnd([]));
 
   const laterDays = rota.weeks[absence.personId]
     .map((shiftId, day) => (shiftId && slotStart(rota, { day, shiftId }) > now ? { day, shiftId } : null))
@@ -234,6 +251,7 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
   const linked = pending.some((a) => links[askKey(a)]);
   const choice = plan && !done && !linked ? tradeOff(rota, result, plan) : null;
   const endings = stuck && accepted.length ? leavingShort(rota, absence, accepted) : [];
+  const why = done ? null : whyHeading(rota, result, accepted.length);
 
   return (
     <section className="panel" aria-labelledby="plan-title">
@@ -329,6 +347,14 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
         </ul>
       )}
 
+      {live.length > 0 && nearAnotherWeek(live) && <p className="note">{WEEK_LIMIT}</p>}
+
+      {behind && (
+        <p className="warn" role="status">
+          We can't update the links for {listNames([...new Set(untold.map((l) => nameOf(rota, l.personId)))])} right now, so they may still ask for an answer. We'll keep trying.
+        </p>
+      )}
+
       {stranded.length > 0 && !done && (
         <p className="warn">The plan has changed. You won't need {listNames([...new Set(stranded.map((a) => nameOf(rota, a.personId)))])} after all. There'll be a message to send them when this is settled.</p>
       )}
@@ -362,9 +388,9 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
 
       {plans.length > 1 && !done && !linked && (
         <div className="others">
-          <h3>Or, just as few</h3>
+          <h3>{plans === result.plans ? 'Or, just as few' : 'Or, for one shift each'}</h3>
           <ul>
-            {plans.map((p, i) => i !== open.choice && (
+            {plans.map((p, i) => p !== plan && (
               <li key={p.asks.map(askKey).join()}>
                 <button type="button" className="plain" onClick={() => { update((c) => ({ ...c, choice: i })); toHeading(); }}>
                   Ask {listNames(p.asks.map((a) => nameOf(rota, a.personId)))}
@@ -375,9 +401,10 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
         </div>
       )}
 
-      {!done && reasons.length > 0 && (
+      {why && reasons.length > 0 && (
         <details className="why" open={stuck || undefined}>
-          <summary>{result.plans[0]?.asks.length === 1 ? 'Why not someone else?' : result.proven ? "Why isn't one person enough?" : "Why isn't one person changing one shift enough?"}</summary>
+          <summary>{why.title}</summary>
+          {why.about && <p className="note">{why.about}</p>}
           <dl>
             {reasons.map((r) => (
               <div key={r.personId}>
@@ -388,7 +415,7 @@ export function Panel({ rota, now, open, result, update, onPlace, onEnd }: Props
           </dl>
         </details>
       )}
-      <button type="button" className="plain" onClick={cancel}>{who} can work after all</button>
+      <button type="button" className="plain" onClick={() => onEnd(null)}>{who} can work after all</button>
     </section>
   );
 }

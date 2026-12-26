@@ -95,7 +95,7 @@ export interface RepairInput {
 
 export interface RepairResult {
   gaps: Gap[];
-  /** The best few of the smallest size, best first. */
+  /** The best few of the smallest size, best first. No two ask the same group of people. */
   plans: Plan[];
   /** When `plans` need somebody to change several shifts: the best few that ask more people for one change each. */
   spread: Plan[];

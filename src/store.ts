@@ -18,7 +18,18 @@ export interface Case {
   /** The asks already sent when the plan was last worked out, so that sending another doesn't reorder it. */
   prefer?: string[];
   manage?: string;
+  /** Links for asks in the plan now, by askKey. */
   links: Record<string, { ref: string; token: string }>;
+  /** Links for asks the plan has moved on from. A closed link can't be opened again, so these never count as `links`. */
+  retired?: OldLink[];
+}
+
+export interface OldLink {
+  ref: string;
+  token: string;
+  personId: string;
+  /** True once the link itself says so. */
+  told?: boolean;
 }
 
 /** What's left to do once an absence is settled: tell people. */
@@ -27,6 +38,19 @@ export interface Closing {
   /** The rota as it was, for undo. Null when nothing changed. */
   before: Rota | null;
   notes: { name: string; text: string }[];
+  /** What to tell the same people if the change is undone. */
+  undoNotes?: { name: string; text: string }[];
+  /** Every link in this case, so that undoing the change can close them. */
+  links?: ClosedLinks;
+  /** The links couldn't be updated, so they may not say it's confirmed. */
+  behind?: boolean;
+}
+
+/** Links to close, and whose they are in case it doesn't work. Without `refs`, the whole request is closed. */
+export interface ClosedLinks {
+  manage: string;
+  refs?: string[];
+  names: string[];
 }
 
 export interface Screen {
@@ -46,13 +70,39 @@ export const newCase = (absence: Absence): Case => ({
   absence, choice: 0, accepted: [], out: {}, contacted: {}, links: {},
 });
 
+/** The plan on screen. The list can get shorter while a rota is saved, so fall back to the first. */
+export const showing = (c: Case, result: RepairResult): Plan | undefined => {
+  const plans = offered(c, result);
+  return plans[c.choice] ?? plans[0];
+};
+
 /** The plans to choose between: as few people as possible, or more people with one change each if the manager prefers that. */
 export const offered = (c: Case, result: RepairResult): Plan[] =>
   (c.spread && result.spread.length ? result.spread : result.plans);
 
 /** True once somebody may have heard about it, so it shouldn't be dropped without a word. */
 export const underWay = (c: Case) =>
-  c.accepted.length + Object.keys(c.contacted).length + Object.keys(c.links).length > 0;
+  c.accepted.length + Object.keys(c.contacted).length + Object.keys(c.links).length + (c.retired?.length ?? 0) > 0;
+
+const ownerOf = (key: string) => key.slice(0, key.indexOf('>'));
+
+/** Takes these links, by askKey, out of the plan for good. */
+export function retire(c: Case, keys: string[]): Case {
+  const gone = keys.filter((key) => c.links[key]);
+  if (!gone.length) return c;
+  return {
+    ...c,
+    links: Object.fromEntries(Object.entries(c.links).filter(([key]) => !gone.includes(key))),
+    retired: [...(c.retired ?? []), ...gone.map((key) => ({ ...c.links[key], personId: ownerOf(key) }))],
+  };
+}
+
+/** Every link in a case that is being left, or null if there are none. */
+export function linksOf(rota: Rota, c: Case | null | undefined): ClosedLinks | null {
+  const links = c ? [...Object.entries(c.links).map(([key, l]) => ({ ref: l.ref, personId: ownerOf(key) })), ...(c.retired ?? [])] : [];
+  if (!c?.manage || !links.length) return null;
+  return { manage: c.manage, refs: links.map((l) => l.ref), names: [...new Set(links.map((l) => nameOf(rota, l.personId)))] };
+}
 
 /** Messages owed to people when a case ends: thanks to those working, a stand-down for anyone else contacted. */
 export function notesFor(rota: Rota, c: Case, working: Ask[]): Closing['notes'] {
@@ -72,9 +122,10 @@ export function strandedAsks(c: Case, live: Ask[]): Ask[] {
   return Object.values(c.contacted).filter((a) => !ids.has(a.personId) && c.out[a.personId] !== 'no');
 }
 
-/** Whether this person has already been messaged about something different. */
+/** Whether this person already has a message that no longer counts: about something different, or with a link that's closed. */
 export const askedBefore = (c: Case, ask: Ask) =>
-  Object.values(c.contacted).some((a) => a.personId === ask.personId && askKey(a) !== askKey(ask));
+  Object.values(c.contacted).some((a) => a.personId === ask.personId
+    && (askKey(a) !== askKey(ask) || Boolean(c.retired?.some((l) => l.personId === a.personId))));
 
 function looksRight(value: unknown): value is Screen {
   const rota = (value as Screen | null)?.rota;

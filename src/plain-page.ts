@@ -1,5 +1,5 @@
 import { HEADLINE, LIMITS, PRIVACY, SOURCE } from './about';
-import { COUNT, coverSentence, minimumSentence } from './cover';
+import { COUNT, WEEK_LIMIT, coverSentence, minimumSentence, nearAnotherWeek, whyHeading } from './cover';
 import { DAY_NAMES, weekAfter } from './engine/rules';
 import { SAMPLE_ABSENCE, sampleRota } from './engine/sample';
 import { repair, whyNotAlone } from './engine/solve';
@@ -17,8 +17,8 @@ export function plainPage(): string {
   const rota = sampleRota();
   const now = rota.sampleNow!;
   const input = { rota, absence: SAMPLE_ABSENCE, now };
-  const { plans, proven } = repair(input);
-  const { asks } = plans[0];
+  const result = repair(input);
+  const { asks } = result.plans[0];
   const name = (id: string) => escape(nameOf(rota, id));
   const reasons = whyNotAlone(input);
   // One reason each from three people: somebody in the plan, to show why they aren't enough, and two who don't fit.
@@ -40,8 +40,8 @@ export function plainPage(): string {
           const person = rota.people.find((p) => p.id === a.personId)!;
           return `<li><b>${name(a.personId)}:</b> ${escape(describeAsk(rota, a))} That makes ${escape(weekAfter(rota, person, rota.weeks[person.id], a))}.</li>`;
         }).join('')}</ol>
-        <p>${escape(minimumSentence(asks.length, [], proven))} If ${listNames(asks.map((a) => name(a.personId)))} say yes, ${escape(coverSentence(rota, SAMPLE_ABSENCE, asks, now).text)}</p>
-        <h3>Why isn't one person enough?</h3>
+        <p>${escape(minimumSentence(asks.length, [], result.proven))} If ${listNames(asks.map((a) => name(a.personId)))} say yes, ${escape(coverSentence(rota, SAMPLE_ABSENCE, asks, now).text)}${nearAnotherWeek(asks) ? ` ${WEEK_LIMIT}` : ''}</p>
+        <h3>${escape(whyHeading(rota, result, 0).title)}</h3>
         <ul>${[inPlan, second, third].map((r) => `<li><b>${name(r.personId)}:</b> ${escape(capital(r.reasons.join('; ')))}.</li>`).join('')}</ul>
         <p>In the app, everyone else has a reason too, and you can paste your own rota from a spreadsheet.</p>
         <h2>Privacy</h2>

@@ -86,6 +86,13 @@ describe('reply links, as an anonymous visitor', () => {
     await expect(call('public.add_asks($1, $2, $3::jsonb)', [manage_token, 'L', JSON.stringify([{ ...ASKS[0], ref: 'c' }])])).rejects.toThrow(/closed/);
   });
 
+  it('can still tell people they are not needed after a confirmed change is undone', async () => {
+    const { manage_token, links } = await create();
+    await call('public.confirm_request($1, $2)', [manage_token, ['a']]);
+    await call('public.withdraw_asks($1, $2)', [manage_token, ['a', 'b']]);
+    for (const { token } of links) expect(await call('public.view_ask($1)', [token])).toMatchObject({ state: 'stood_down' });
+  });
+
   it('adds an ask after a no', async () => {
     const { manage_token } = await create();
     const more = await call('public.add_asks($1, $2, $3::jsonb)', [manage_token, 'L', JSON.stringify([{ ...ASKS[0], ref: 'c' }])]);

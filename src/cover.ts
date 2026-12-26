@@ -1,4 +1,4 @@
-import { gives, needOf, slotName, slotStart } from './engine/rules';
+import { gains, gives, needOf, slotName, slotStart } from './engine/rules';
 import { MAX_ASKS, applyPlan, existingShortfalls, gapsAfter } from './engine/solve';
 import type { Absence, Ask, Gap, Plan, RepairResult, Rota } from './engine/types';
 import { listNames, nameOf } from './words';
@@ -69,6 +69,25 @@ export function tradeOff(rota: Rota, { plans, spread }: RepairResult, showing: P
     other: `Ask only ${names(few)}`,
   };
 }
+
+/**
+ * The heading above everyone's reasons. It has to match the answer above it, and name the shift the reasons are about:
+ * after a yes to a swap, that isn't the shift the absent person was on. `about` is for when several shifts need someone.
+ */
+export function whyHeading(rota: Rota, { gaps, plans, proven }: RepairResult, agreed: number): { title: string; about: string } {
+  const [first, ...rest] = gaps.map((g) => slotName(rota, g.slot));
+  const size = plans[0]?.asks.length ?? 0;
+  const where = rest.length ? '' : ` for ${first}`;
+  const one = `one ${agreed ? 'more ' : ''}person${proven ? '' : ' changing one shift'}`;
+  return {
+    title: !size ? `Why is there no plan${where}?` : size === 1 ? `Why not someone else${where}?` : `Why isn't ${one} enough${where}?`,
+    about: rest.length ? `These reasons are about ${first}. ${listNames(rest)} ${rest.length === 1 ? 'needs' : 'need'} someone too.` : '',
+  };
+}
+
+export const WEEK_LIMIT = 'Check rest against the week before or after. This rota covers one week.';
+/** Whether a plan changes a shift close enough to another week for the rest rules to matter there. */
+export const nearAnotherWeek = (asks: Ask[]) => asks.some((a) => [...gains(a), ...gives(a)].some(({ day }) => day === 0 || day >= 5));
 
 export interface Ending {
   /** Whose changes go ahead. */

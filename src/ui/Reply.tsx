@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type AskView, answerAsk, viewAsk } from '../backend/asks';
 
-/** What the person being asked sees: one request, and an easy no. */
+/** Shows whichever request is in the address, and starts again when another link is opened in the same tab. */
 export function Reply() {
-  const token = location.hash.slice(1);
+  const [token, setToken] = useState(() => location.hash.slice(1));
+  useEffect(() => {
+    const changed = () => setToken(location.hash.slice(1));
+    addEventListener('hashchange', changed);
+    return () => removeEventListener('hashchange', changed);
+  }, []);
+  return <Request key={token} token={token} />;
+}
+
+/** What the person being asked sees: one request, and an easy no. */
+function Request({ token }: { token: string }) {
   const [ask, setAsk] = useState<AskView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'sending' | 'missing'>('loading');
   const [problem, setProblem] = useState('');
@@ -70,13 +80,15 @@ export function Reply() {
   let next = '';
   if (answer === 'no') {
     title = 'Thanks for letting us know';
-    next = `That's completely fine. Please keep to your usual shifts. If you change your mind, tell ${place} directly.`;
+    next = `That's completely fine. Please keep to your usual shifts. If that's wrong, or you change your mind, tell ${place} directly.`;
   } else if (stage === 'stood_down') {
     title = "You're not needed for this any more";
-    next = 'Please keep to your usual shifts. Thanks for considering it.';
+    next = `Please keep to your usual shifts, unless ${place} has sent you a newer message. ${answer ? 'Thank you for saying yes.' : 'Thanks for considering it.'}`;
   } else if (stage === 'expired') {
     title = 'This message has expired';
-    next = `You don't need to do anything here. If you're not sure what's happening, check with ${place}.`;
+    next = answer
+      ? `You said yes. If ${place} hasn't told you that it's confirmed, check with them.`
+      : `You don't need to do anything here. If you're not sure what's happening, check with ${place}.`;
   } else if (stage === 'confirmed') {
     title = "It's confirmed. Thank you.";
   } else if (answer === 'yes') {

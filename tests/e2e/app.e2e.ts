@@ -53,7 +53,7 @@ test('a first visitor fixes the example, tells people, and it survives a reload'
   await begin(page);
   await expect(page.getByText('The fewest it takes is two people.')).toBeVisible();
   await expect(page.getByText('That makes 38 of 40 hours this week, with 3 days in a row.')).toBeVisible();
-  await page.getByText("Why isn't one person enough?").click();
+  await page.getByText("Why isn't one person enough for Saturday early?").click();
   await shot(page, '2-plan');
   await settle(page);
   await page.reload();
@@ -69,7 +69,7 @@ const screens: Record<string, (page: Page) => Promise<unknown>> = {
   'the example': (page) => page.goto('/'),
   'the plan': async (page) => {
     await begin(page);
-    await page.getByText("Why isn't one person enough?").click();
+    await page.getByText("Why isn't one person enough for Saturday early?").click();
     await button(page, "Don't ask Grace this time").click();
   },
   'telling people': async (page) => { await begin(page); await settle(page); },
@@ -129,7 +129,7 @@ test('one person can take several shifts, or the manager can spread them out', a
   await nameWorkplace(page);
   await expect(page.getByText('This asks Bea to change more than one shift. You could spread it out instead.')).toBeVisible();
   await expect(page.getByText('Work Saturday early and Sunday early.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Why not someone else?')).toHaveCount(0); // Chidi could too, and is offered below.
+  await expect(page.getByText(/^Why /)).toHaveCount(0); // Chidi could too, and is offered below.
   await expect(button(page, 'Ask Chidi')).toBeVisible();
   await checkAccess(page);
   await shot(page, '8-both-shifts');
@@ -205,6 +205,142 @@ for (const keep of [false, true]) test(`a dead end names the shift that is left 
   await phone.goto(link!);
   await expect(heading(phone, keep ? "It's confirmed. Thank you." : "You're not needed for this any more")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+/** Adds links to the example's plan and opens both, the way Kofi and Grace would. */
+const sendLinks = async (page: Page, context: BrowserContext) => {
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  const open = async (name: string) => {
+    const phone = await context.newPage();
+    await phone.goto((await page.getByRole('link', { name: `See what ${name} sees` }).getAttribute('href'))!);
+    await expect(heading(phone, `${name}, could you help?`)).toBeVisible();
+    return phone;
+  };
+  return { kofi: await open('Kofi'), grace: await open('Grace') };
+};
+const NOT_NEEDED = "You're not needed for this any more";
+/** A link is closed in the background, so look again until it says so. */
+const says = (phone: Page, title: string) => expect(async () => {
+  await phone.reload();
+  await expect(heading(phone, title)).toBeVisible({ timeout: 2000 });
+}).toPass({ timeout: 12_000 });
+
+test('dropping a plan tells everyone with a link, including someone who said yes', async ({ page, context }) => {
+  const { kofi, grace } = await sendLinks(page, context);
+  await button(kofi, 'Yes, I can').click();
+  await expect(heading(kofi, 'Thank you, Kofi')).toBeVisible();
+  let asked = '';
+  page.once('dialog', (d) => { asked = d.message(); return d.accept(); });
+  await button(page, 'Use your own rota').click();
+  expect(asked).toMatch(/covering for Dana\. Their links will say they're not needed, but you'll have to tell anyone you've messaged\./);
+  await says(kofi, NOT_NEEDED);
+  await expect(kofi.getByText('Thank you for saying yes.')).toBeVisible();
+  await says(grace, NOT_NEEDED);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('if the links of a dropped plan can\'t be updated, the manager hears about it and can try again', async ({ page, context }) => {
+  const { grace } = await sendLinks(page, context);
+  await page.route('**/rpc/stand_down_request', (route) => route.abort());
+  page.once('dialog', (d) => d.accept());
+  await button(page, 'Use your own rota').click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText("We couldn't update the links for Kofi and Grace, so they may be out of date. Let them know they're not needed.");
+  await checkAccess(page);
+  await shot(page, '10-links-behind');
+  await page.unroute('**/rpc/stand_down_request');
+  await button(page, 'Try again').click();
+  await expect(alert).toHaveCount(0);
+  await says(grace, NOT_NEEDED);
+});
+
+test('a no given in person is thanked on the link, and a plan that changes back needs a new link', async ({ page, context }) => {
+  const { kofi, grace } = await sendLinks(page, context);
+  await button(page, 'No answer from Grace, try someone else').click();
+  await says(grace, NOT_NEEDED);
+  await button(page, 'Undo for Grace').click();
+  await expect(heading(page, 'Grace')).toBeVisible();
+  // The old link is closed for good, so the app must not wait for an answer on it.
+  await expect(page.getByText('Waiting for Grace.')).toHaveCount(0);
+  await button(page, 'Add a yes or no link').click();
+  await grace.goto((await page.getByRole('link', { name: 'See what Grace sees' }).getAttribute('href'))!);
+  await expect(heading(grace, 'Grace, could you help?')).toBeVisible();
+
+  await button(page, 'Kofi said no').click();
+  await says(kofi, 'Thanks for letting us know');
+  await expect(kofi.getByText(/keep to your usual shifts\. If that's wrong, or you change your mind, tell Larkfield House directly\./)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a link that cannot be closed yet is tried again until it is', async ({ page, context }) => {
+  await page.clock.install();
+  const { grace } = await sendLinks(page, context);
+  await page.route('**/rpc/withdraw_asks', (route) => route.abort());
+  await button(page, 'No answer from Grace, try someone else').click();
+  const behind = page.getByText("We can't update the links for Grace right now, so they may still ask for an answer. We'll keep trying.");
+  await expect(behind).toBeVisible();
+  await page.unroute('**/rpc/withdraw_asks');
+  await page.clock.fastForward(15_000);
+  await expect(behind).toHaveCount(0);
+  await says(grace, NOT_NEEDED);
+});
+
+test('opening another link in the same tab shows the other person', async ({ page, context }) => {
+  const { kofi, grace } = await sendLinks(page, context);
+  const hash = new URL(grace.url()).hash;
+  await kofi.evaluate((to) => { location.hash = to; }, hash);
+  await expect(heading(kofi, 'Grace, could you help?')).toBeVisible();
+  await expect(kofi.locator('main')).not.toContainText('Kofi');
+  await button(kofi, "No, I can't").click();
+  await expect(heading(kofi, 'Thanks for letting us know')).toBeVisible();
+  await expect(page.getByText('Grace said no. Undo')).toBeVisible({ timeout: 12_000 });
+});
+
+test('undoing a confirmed change tells the people who thought they were working', async ({ page, context }) => {
+  const { kofi } = await sendLinks(page, context);
+  await settle(page);
+  await says(kofi, "It's confirmed. Thank you.");
+  await button(page, 'Undo the rota change').click();
+  await expect(heading(page, 'The rota is back as it was')).toBeFocused();
+  await expect(page.getByText(/^Hi Kofi, you're not needed for the shift I messaged you about/)).toBeVisible();
+  await expect(button(page, /^Early, Dana, Saturday/)).toBeVisible();
+  await says(kofi, NOT_NEEDED);
+});
+
+test('links that ran out before the plan was confirmed are not trusted to say so', async ({ page }) => {
+  await begin(page);
+  await button(page, 'Add yes or no links').click();
+  await expect(page.getByRole('link', { name: 'See what Kofi sees' })).toBeVisible();
+  // Expired links are deleted, and then there is no request to confirm. The database still answers "true".
+  await page.route('**/rpc/request_status', (route) => route.fulfill({ json: null, headers: { 'access-control-allow-origin': '*' } }));
+  await settle(page);
+  await expect(page.getByText("We couldn't update the links for Kofi and Grace, so they may not say it's confirmed. These messages will.")).toBeVisible();
+  await checkAccess(page);
+});
+
+test('two days off: no group of people is offered twice, and the reasons name their shift', async ({ page }) => {
+  await begin(page);
+  await expect(page.getByText('Check rest against the week before or after. This rota covers one week.')).toBeVisible();
+  await page.getByLabel('Sunday early').check();
+  await expect(heading(page, 'Ask four people')).toBeVisible();
+  await expect(heading(page, 'Or, just as few')).toHaveCount(0);
+  await page.getByText("Why isn't one person enough?").click();
+  await expect(page.getByText('These reasons are about Saturday early. Sunday early needs someone too.')).toBeVisible();
+  await checkAccess(page);
+  await shot(page, '10-four-people');
+  await page.getByLabel('Sunday early').uncheck();
+  await button(page, 'Kofi said yes').click();
+  await expect(page.getByText('Why not someone else for Friday night?')).toBeVisible();
+});
+
+test('a plan in the middle of the week has no reminder about other weeks', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 21, 6, 0));
+  await pasteRota(page, 'Alex\t\t\tE\t\t\t\t\nBea\t\t\t\t\t\t\t');
+  await button(page, "Yes, that's right").click();
+  await button(page, /^Early, Alex, Wednesday/).click();
+  await expect(heading(page, 'Ask one person')).toBeVisible();
+  await expect(page.getByText(/^Check rest against/)).toHaveCount(0);
 });
 
 test('undo puts the rota back', async ({ page }) => {

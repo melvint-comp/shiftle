@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import type { Closing as ClosingState } from '../store';
+import { listNames } from '../words';
 import { Message } from './Message';
 
 /** The step that's easy to forget: telling people where they stand. */
 export function Closing({ closing, onUndo, onDone }: { closing: ClosingState; onUndo: () => void; onDone: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  const { notes, before, text } = closing;
+  const { notes, before, text, links, behind } = closing;
+  useEffect(() => heading.current?.focus(), [text]);
 
   return (
     <section className="panel settled" aria-labelledby="closing-title">
@@ -14,6 +15,7 @@ export function Closing({ closing, onUndo, onDone }: { closing: ClosingState; on
       {notes.length > 0 && (
         <>
           <p className="lead">Let {notes.length === 1 ? 'one person' : `${notes.length} people`} know, so nobody is left wondering which shift to work.</p>
+          {behind && links && <p className="warn">We couldn't update the links for {listNames(links.names)}, so they may not say it's confirmed. These messages will.</p>}
           <ul className="asks">
             {notes.map((note) => (
               <li key={note.name + note.text} className="ask">

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { coverSentence, leavingShort, minimumSentence, tradeOff } from '../src/cover';
+import { coverSentence, leavingShort, minimumSentence, nearAnotherWeek, tradeOff, whyHeading } from '../src/cover';
 import { sampleRota } from '../src/engine/sample';
 import { applyPlan, askKey, gapsAfter, repair, whyNotAlone } from '../src/engine/solve';
 import type { Absence, Ask } from '../src/engine/types';
-import { askedBefore, newCase, notesFor, offered, strandedAsks } from '../src/store';
+import { askedBefore, linksOf, newCase, notesFor, offered, retire, showing, strandedAsks, underWay } from '../src/store';
 import { askMessage, linkLabel } from '../src/words';
 import { FRIDAY_EVENING as now, SHORT_TEAM, TWO_SHIFTS, idOf, pasted } from './fixtures';
 
@@ -62,6 +62,83 @@ describe('what the page says about the fewest people', () => {
     expect(minimumSentence(2, [], false)).toBe('If each person changes one shift, the fewest is two people.');
     expect(minimumSentence(2, ['Kofi'], false)).toBe('Keeping the yes from Kofi, the fewest more to ask is two people, if each changes one shift.');
     expect(minimumSentence(0, [], false)).toBe('No plan works with up to four people changing one shift each.');
+  });
+});
+
+describe('the choices and the heading above the reasons', () => {
+  const rota = sampleRota();
+  const answer = (personId: string, days: number[], accepted: Ask[] = [], declined: string[] = []) => {
+    const result = repair({ rota, absence: { personId, days }, now, accepted, declined });
+    return { size: result.plans[0]?.asks.length, result, heading: whyHeading(rota, result, accepted.length) };
+  };
+
+  it('matches an answer of one, two, four and none', () => {
+    expect(answer('kofi', [4])).toMatchObject({ size: 1, heading: { title: 'Why not someone else for Friday night?', about: '' } });
+    expect(answer('dana', [5])).toMatchObject({ size: 2, heading: { title: "Why isn't one person enough for Saturday early?", about: '' } });
+    expect(answer('dana', [5, 6])).toMatchObject({
+      size: 4, heading: { title: "Why isn't one person enough?", about: 'These reasons are about Saturday early. Sunday early needs someone too.' },
+    });
+    expect(answer('grace', [5, 6])).toMatchObject({
+      size: undefined, heading: { title: 'Why is there no plan?', about: 'These reasons are about Saturday night. Sunday night needs someone too.' },
+    });
+  });
+
+  it('names the shift that is short now, which after a yes to a swap is a different one', () => {
+    expect(answer('dana', [5], [kofi]).heading.title).toBe('Why not someone else for Friday night?');
+    expect(answer('dana', [5], [kofi], ['grace', 'owen']).heading.title).toBe('Why is there no plan for Friday night?');
+  });
+
+  it('claims only what was checked', () => {
+    const { result } = answer('dana', [5]);
+    expect(whyHeading(rota, { ...result, proven: false }, 1).title).toBe("Why isn't one more person changing one shift enough for Saturday early?");
+  });
+
+  it('never offers the same people twice', () => {
+    for (const days of [[5], [6], [5, 6]]) {
+      const { plans, spread } = answer('dana', days).result;
+      for (const list of [plans, spread]) {
+        const groups = list.map((p) => p.asks.map((a) => a.personId).sort().join());
+        expect(new Set(groups).size).toBe(groups.length);
+      }
+    }
+    expect(answer('dana', [5, 6]).result.plans).toHaveLength(1);
+  });
+
+  it('falls back to the first plan if the saved choice is no longer there', () => {
+    const { result } = answer('dana', [5]);
+    expect(showing({ ...newCase(dana), choice: 9 }, result)).toBe(result.plans[0]);
+  });
+});
+
+describe('the reminder about other weeks', () => {
+  const ask = (to: number, from?: number): Ask => ({ personId: 'x', to: { day: to, shiftId: 'E' }, ...(from !== undefined && { from: { day: from, shiftId: 'E' } }) });
+
+  it('is there when a plan changes a Monday, Saturday or Sunday shift, and only then', () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map((day) => nearAnotherWeek([ask(day)]))).toEqual([true, false, false, false, false, true, true]);
+    expect(nearAnotherWeek([ask(2, 6)])).toBe(true);
+    expect(nearAnotherWeek([ask(2, 3), ask(1)])).toBe(false);
+    expect(nearAnotherWeek([{ ...ask(2), more: { to: [{ day: 5, shiftId: 'E' }], from: [] } }])).toBe(true);
+    expect(nearAnotherWeek([])).toBe(false);
+  });
+});
+
+describe('links the plan has moved on from', () => {
+  const rota = sampleRota();
+  const key = askKey(grace);
+  const open = { ...newCase(dana), manage: 'm', contacted: { [key]: grace }, links: { [key]: { ref: 'g', token: 't' }, [askKey(kofi)]: { ref: 'k', token: 'u' } } };
+  const moved = retire(open, [key]);
+
+  it('never count as live again, even if the plan changes back', () => {
+    expect(Object.keys(moved.links)).toEqual([askKey(kofi)]);
+    expect(moved.retired).toEqual([{ ref: 'g', token: 't', personId: 'grace' }]);
+    expect(retire(moved, [key])).toBe(moved);
+    expect([askedBefore(open, grace), askedBefore(moved, grace)]).toEqual([false, true]);
+  });
+
+  it('are still closed when the plan is dropped', () => {
+    expect(linksOf(rota, moved)).toEqual({ manage: 'm', refs: ['k', 'g'], names: ['Kofi', 'Grace'] });
+    expect(underWay({ ...newCase(dana), retired: moved.retired })).toBe(true);
+    expect([linksOf(rota, null), linksOf(rota, newCase(dana))]).toEqual([null, null]);
   });
 });
 

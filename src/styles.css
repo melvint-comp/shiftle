@@ -185,10 +185,12 @@ input[type='checkbox'] { width: 20px; height: 20px; margin: 0; accent-color: var
 .why summary { font-weight: 700; cursor: pointer; padding-block: 6px; }
 .why dl > div { display: grid; grid-template-columns: 80px 1fr; gap: 10px; padding-block: 6px; border-top: 1px solid var(--line); font-size: 0.9375rem; }
 .why dt { font-weight: 700; overflow-wrap: anywhere; }
+.why .note { padding-bottom: 10px; }
 
 .warn { background: #fdf1cd; border-left: 4px solid #a56a08; padding: 10px 14px; margin-top: 8px; }
 .warn ul { padding-left: 20px; }
 .panel .warn { margin-top: 0; }
+.warn .row { gap: 4px 24px; }
 .ok { color: var(--agreed); font-weight: 700; }
 .ok button { margin-left: 6px; }
 

@@ -102,6 +102,7 @@ Built with React, TypeScript, Vite and Postgres. Tested with Vitest, PGlite, Pla
 - Your rota stays in your browser. A reply link sends a first name, your workplace's name and the shift change to the server.
 - Each link holds a random code. It comes after the `#`, so it isn't sent when the page loads. The database stores only a SHA-256 hash of it.
 - The public can't read the tables. Visitors can only call eight functions, and each returns only what its code covers. [The database tests](tests/migration.test.ts) check this.
+- When a plan changes or is dropped, the old links say the person isn't needed. If they can't be updated, the app tells you who to message.
 - Links stop working after 3 days. Expired rows are deleted the next time anyone creates a link.
 - The whole site can create at most 300 sets of links an hour. Someone could use that up on purpose. If so, new links stop for a while and the rest of the app carries on.
 - A content security policy limits the page to its own files and its own backend.
@@ -167,7 +168,7 @@ Amplify's Basic plan is $0 a month, and an allowance that runs out pauses instea
 
 ## Known Limits
 
-- It looks at one Monday to Sunday week, so it can't see a shift worked the Sunday before.
+- It looks at one Monday to Sunday week, so it can't see a shift worked the Sunday before. When a plan changes a Monday, Saturday or Sunday shift, it reminds you to check rest against the other week.
 - Each person works at most one shift a day. A plan involves at most four people.
 - A rota has three kinds of shift. You can change their names, codes and times, but not add a fourth.
 - There's one key skill per rota.

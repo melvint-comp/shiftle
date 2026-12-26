@@ -6,13 +6,14 @@ import { applyPlan, existingShortfalls, gapsAfter, repair, unplannedShifts } fro
 import { guessNeeds } from '../engine/guess';
 import type { Ask, Rota } from '../engine/types';
 import { scrolling } from '../look';
-import { type Case, load, newCase, notesFor, offered, save, underWay } from '../store';
+import { type Case, linksOf, load, newCase, notesFor, save, showing, underWay } from '../store';
 import { clock, listNames, nameOf, nowIn } from '../words';
 import { Board } from './Board';
 import { Closing } from './Closing';
 import { Hours } from './Hours';
 import { Needs, type Notice, guessInWords } from './Needs';
 import { type Draft, NewRota } from './NewRota';
+import { useOldLinks } from './OldLinks';
 import { Panel } from './Panel';
 import { Settings } from './Settings';
 import { Setup } from './Setup';
@@ -27,6 +28,7 @@ export function App() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const [saved, setSaved] = useState(true);
+  const oldLinks = useOldLinks();
   const [, tick] = useState(0);
   const side = useRef<HTMLDivElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
@@ -58,7 +60,7 @@ export function App() {
     return repair({ rota, absence, now, accepted, declined: Object.keys(out), prefer });
   }, [rota, open, now]);
   const asks = useMemo(
-    () => (open && result ? [...open.accepted, ...(offered(open, result)[open.choice]?.asks ?? [])] : []),
+    () => (open && result ? [...open.accepted, ...(showing(open, result)?.asks ?? [])] : []),
     [open, result],
   );
   const short = useMemo(() => existingShortfalls(rota), [rota]);
@@ -68,10 +70,15 @@ export function App() {
   const asking = Boolean(rota.checkNeeds) && !step && !open && !closing;
   const away = open ? nameOf(rota, open.absence.personId) : '';
 
-  /** People may already have been messaged, so never drop that silently. */
-  const mayLeave = () =>
-    !open || !underWay(open) ||
-    confirm(`You're part-way through covering for ${away}, and people may be waiting to hear from you. Leave it anyway?`);
+  /** People may already have been messaged, so never drop that silently. Links can say it's off, but messages can't. */
+  const mayLeave = () => {
+    if (!open || !underWay(open)) return true;
+    const links = linksOf(rota, open);
+    const waiting = links ? "Their links will say they're not needed, but you'll have to tell anyone you've messaged." : 'People may be waiting to hear from you.';
+    if (!confirm(`You're part-way through covering for ${away}. ${waiting} Leave it anyway?`)) return false;
+    oldLinks.close(links && { manage: links.manage, names: links.names });
+    return true;
+  };
 
   // While the staffing is still a guess, it keeps up with the rota.
   const setRota = (next: Rota) => setState((s) => ({ ...s, rota: next.checkNeeds ? guessNeeds(next) : next, open: null, closing: null }));
@@ -90,9 +97,11 @@ export function App() {
     (change: (c: Case) => Case) => setState((s) => (s.open ? { ...s, open: change(s.open) } : s)),
     [],
   );
-  /** `working` is whose changes go ahead. Null means the absence is called off. */
-  const end = (working: Ask[] | null) => {
+  /** `working` is whose changes go ahead. Null means the absence is called off. `behind` is true if their links don't say so yet. */
+  const end = (working: Ask[] | null, behind = false) => {
     if (!open) return;
+    const links = linksOf(rota, open);
+    if (links && !working?.length) oldLinks.close({ manage: links.manage, names: links.names });
     const notes = notesFor(rota, open, working ?? []);
     const close = (next: Rota, done: typeof closing) => setState((s) => ({ ...s, rota: next, open: null, closing: done }));
     if (!working && !notes.length) return close(rota, null);
@@ -100,7 +109,9 @@ export function App() {
     const text = !working ? `${away} is back on. The rota hasn't changed.`
       : left.length ? `${away} is marked away. ${listNames(left)} ${left.length === 1 ? 'is' : 'are'} short.`
       : "The rota's updated";
-    close(working ? applyPlan(rota, open.absence, working) : rota, { text, before: working ? rota : null, notes });
+    close(working ? applyPlan(rota, open.absence, working) : rota, {
+      text, before: working ? rota : null, notes, undoNotes: notesFor(rota, open, []), links: working?.length && links ? links : undefined, behind,
+    });
   };
   const startEditing = (to: 'new' | 'edit') => {
     if (!mayLeave()) return;
@@ -133,9 +144,18 @@ export function App() {
   };
   const deleteMine = () => {
     if (!confirm('This deletes your rota from this browser and shows the example. Carry on?')) return;
+    for (const links of [linksOf(rota, open), mine && linksOf(mine.rota, mine.open)]) oldLinks.close(links && { manage: links.manage, names: links.names });
     setState({ rota: sampleRota(), open: null, closing: null });
     setNotice(null);
     show(null);
+  };
+
+  /** Everyone was told they're working, or was about to be. Now they need to hear that they aren't. */
+  const undo = () => {
+    if (!closing?.before) return;
+    oldLinks.close(closing.links);
+    const notes = closing.undoNotes ?? [];
+    setState((s) => ({ ...s, rota: closing.before!, open: null, closing: notes.length ? { text: 'The rota is back as it was', before: null, notes } : null }));
   };
 
   return (
@@ -180,6 +200,7 @@ export function App() {
           </div>
         )}
         {!saved && <p className="warn" role="alert">This browser isn't saving your rota. You'll lose it when you close the page.</p>}
+        {oldLinks.notice}
 
         {step === 'new' ? (
           <NewRota
@@ -240,7 +261,7 @@ export function App() {
             {closing && (
               <Closing
                 closing={closing}
-                onUndo={() => setState((s) => ({ ...s, rota: closing.before!, open: null, closing: null }))}
+                onUndo={undo}
                 onDone={() => setState((s) => ({ ...s, closing: null }))}
               />
             )}

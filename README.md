@@ -32,10 +32,12 @@ Absences take real time. In a general workforce survey cited by [researchers at 
 
 There's no sign-up. The example opens first, so you can look around safely.
 
-1. Choose **Use your own rota**.
-2. Copy your week from a spreadsheet and paste it in: names first, then Monday to Sunday. Put "away" for leave or sickness.
-3. Set your shifts and rules, and tick who has the key skill.
-4. Go back to the rota and tap a shift.
+1. Choose **Use your own rota**, then **Paste a rota**.
+2. Copy your week from a spreadsheet and paste it in: names first, then Monday to Sunday. Put "away" for leave or sickness. Check that the shift times below the box match yours.
+3. The app works out how many people each shift needs, from the fewest you have on it, and which days it runs. It asks if that's right. If your quietest day was already short, correct it there.
+4. Tap the shift that needs covering.
+
+If some shifts must have a trained person, name the skill in **Edit your rota**. Until you do, there's no skill rule. **See the example** takes you back to Larkfield House and keeps your rota for later.
 
 Your rota stays in that browser, so anyone who uses it can see it. On a shared computer, use **Delete my rota from this browser** when you finish.
 
@@ -66,7 +68,7 @@ These choices come from thinking through the situation and testing the app. **No
 
 **Checking the answers.** A [second, slower solver](tests/slow-solver.ts) tries every group of people, with its own copy of the rules. On 4,000 small random rotas, with four to six people and someone off for one to three shifts, the two agreed every time, both on the fewest people, whatever changes they make, and on how much is asked of them. That covers plans of up to three people. It also checks the example rota for every shift still to come. `npm run proof` runs the comparison and prints the result.
 
-This check found a real mistake. The first version of the app only looked at one change each, but said it had found the fewest people. On those 4,000 rotas, letting people change several shifts needs fewer people 346 times, and finds a plan of up to three people 351 times when one change each can't. These are tiny, difficult teams, so a real one may differ.
+This check has found two real mistakes. The first version of the app only looked at one change each, but said it had found the fewest people. On those 4,000 rotas, letting people change several shifts needs fewer people 341 times, and finds a plan of up to three people 331 times when one change each can't. These are tiny, difficult teams, so a real one may differ. Later, one rota in the 4,000 showed the app asking for the right number of people but taking a shift from someone who could have kept it. Now every plan hands back anything it didn't need to take.
 
 **Speed.** On a laptop, the example took under 10 ms. Of 1,788 random rotas, with teams of 15 to 60 and someone off for two to five shifts, 99% took under 0.4 seconds and the slowest took 0.9. A safety limit keeps the page from freezing. In 53 of those rotas, all of them hard to cover, the second check reached it, and the app claims less.
 
@@ -88,6 +90,8 @@ Browser                                    AWS Amplify Gen 3
 | Hosting | Builds and serves the site, including the `/reply` page that staff open |
 | Postgres and Data API | Hold reply links and answers. A row lock stops an answer and a confirmation from crossing |
 | Migrations | [`migrations/`](migrations/) defines the whole database. Each deployment applies any new file. Never edit one that's been applied: a test checks this |
+
+**The page can be read without JavaScript.** The build runs the search on the example and writes the answer into the page ([`src/plain-page.ts`](src/plain-page.ts)). Anyone with JavaScript goes straight to the app.
 
 **The app doesn't depend on the database.** If it's asleep or paused, the rota and the search still work, and you can mark each answer by hand.
 
@@ -135,7 +139,7 @@ npm run test:browsers                # the same journey in Firefox, and in WebKi
 npm run build                        # type check and production build
 ```
 
-They need neither Docker nor AWS. The browser tests include automated accessibility scans of each main screen. Those find only some problems, and nobody who uses assistive technology has tested the app yet.
+They need neither Docker nor AWS. The browser tests use ports 4800 and 4801. To move them, set `TEST_PORT`. They include automated accessibility scans of each main screen. Those find only some problems, and nobody who uses assistive technology has tested the app yet.
 
 ### Build Settings
 
@@ -146,6 +150,7 @@ There's no `.env` file to fill in, and no secret in this project.
 | `AMPLIFY_BACKEND_URL` | Amplify, during a build | Address of the Data API. Without it, reply links are hidden |
 | `AMPLIFY_BACKEND_PUBLISHABLE_KEY` | Amplify, during a build | A public key, safe in a browser |
 | `CHROMIUM_PATH` | You, optional | Use a browser you already have for the tests |
+| `TEST_PORT` | You, optional | Move the browser tests to another port |
 
 ### If Something Goes Wrong
 
@@ -164,7 +169,9 @@ Amplify's Basic plan is $0 a month, and an allowance that runs out pauses instea
 
 - It looks at one Monday to Sunday week, so it can't see a shift worked the Sunday before.
 - Each person works at most one shift a day. A plan involves at most four people.
+- A rota has three kinds of shift. You can change their names, codes and times, but not add a fourth.
 - There's one key skill per rota.
+- The number of people a shift needs is the same on every day it runs.
 - It ignores clock changes, so a night that weekend may be an hour out.
 - It follows the rules you enter. It doesn't know your contracts, your policies or the law.
 - The rota lives in one browser. Clearing that browser's data deletes it.

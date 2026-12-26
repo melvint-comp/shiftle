@@ -1,6 +1,8 @@
 // Runs before the page is drawn, so the chosen design doesn't flash up late. src/look.ts has the same rules.
+// The page starts with a plain version for readers without JavaScript. Everyone else goes straight to the app.
+var page = document.documentElement;
+page.dataset.js = '';
 try {
-  var page = document.documentElement;
   if (localStorage.getItem('smallest-ask:look') === 'office') {
     var tone = localStorage.getItem('smallest-ask:tone');
     var dark = tone === 'dark' || (tone !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);

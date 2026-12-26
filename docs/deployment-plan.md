@@ -1,6 +1,6 @@
 # Deployment Plan
 
-**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which can ask one person to take several shifts, went live there at 04:56 the same night (`unaaplb604`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is half done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
+**Progress:** steps 1 to 4 were done on 25 December 2026. Preview works. Production was first deployed on 26 December 2026 at 00:00 Malaysia time (deployment `p9azcvns0g`), and both migrations are applied there. The current version, which can ask one person to take several shifts, went live there at 04:56 the same night (`unaaplb604`), and the step 4 checks passed on it in automated browsers. Check 4 still needs a real phone on mobile data. Step 6 is done. Prices and limits were checked the same day. Commands are for PowerShell. `<account>` stands for the 12-digit AWS account number.
 
 ## Where Things Stand
 
@@ -296,14 +296,11 @@ Production has its own empty database, so repeat every check in step 4 using `pr
 
 ### 6. Remove the Two Unused Roles
 
-Production works, so the two roles the CLI made can go. Their names start with `Amplify-smallest-ask-`. Checked on 26 December 2026: neither environment uses them, and both were last used on 25 December. The production one has already lost its `PowerUserAccess` policy, so skip `detach-role-policy` for it. The preview one still has it.
+Done on 26 December 2026. The two roles the CLI made, whose names started with `Amplify-smallest-ask-`, are deleted. One of them still had `PowerUserAccess`. Both environments had already been deploying with the narrow roles, and both sites kept working. Only these two roles should be left:
 
 ```powershell
-aws iam list-roles --query "Roles[?starts_with(RoleName,'Amplify-smallest-ask-')].RoleName" --output text
-
-# Once for each name it lists
-aws iam detach-role-policy --role-name <name> --policy-arn arn:aws:iam::aws:policy/PowerUserAccess
-aws iam delete-role --role-name <name>
+aws iam list-roles --query "Roles[?contains(RoleName,'smallest-ask')].RoleName" --output text
+# smallest-ask-preview-minimal    smallest-ask-production-minimal
 ```
 
 ### If Something Goes Wrong Later
